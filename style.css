@@ -12,3 +12,8 @@ html, body { margin: 0; height: 100%; background: #0b0a10; overflow: hidden; ove
 #ear:focus-visible { outline: 1.5px solid #b0e2de; border-radius: 50%; opacity: 1; }
 @keyframes breathe { 50% { transform: scale(1.35); opacity: .16; } }
 @media (prefers-reduced-motion: reduce) { #ear::before { animation: none; } }
+#testing { position: fixed; left: 12px; bottom: 12px; max-width: calc(100vw - 90px); padding: 8px 10px; background: rgba(12, 10, 18, .82); color: #c9ccd6; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; border: 1px solid #4a4e61; border-radius: 6px; }
+#testing > div:first-child { display: flex; gap: 6px; margin-bottom: 6px; }
+#testing button { min-width: 44px; min-height: 36px; padding: 0 8px; font: inherit; color: inherit; background: #262735; border: 1px solid #4a4e61; border-radius: 4px; cursor: pointer; }
+#testing button[aria-pressed="true"] { background: #cfc5ab; color: #0c0a12; }
+#testing button:focus-visible { outline: 2px solid #f4e7a6; outline-offset: 2px; }

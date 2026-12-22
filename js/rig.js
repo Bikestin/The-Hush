@@ -33,10 +33,16 @@
     }
 
     // onStep(x, y, size, leg) is called when a foot lands.
-    update(c, x, y, a, dt, time, onStep) {
+    update(c, x, y, a, dt, time, onStep, pace = 1) {
       const s = this.spec, size = c.size, ca = Math.cos(a), sa = Math.sin(a);
       const pose = POSE[c.act] || POSE.stand;
-      const jump = this.fresh || Math.hypot(x - this.x, y - this.y) > s.len * 2.5;
+      const jump = this.fresh || Math.hypot(x - this.x, y - this.y) > s.len * 2.5 * pace;
+      if (pace > 1 && !jump) { // hurried time: carry the whole body along, and walk at an ordinary pace on top
+        const k = 1 - 1 / pace, mx = (x - this.x) * k, my = (y - this.y) * k;
+        for (const p of [this.head, this.rear, ...(this.tails || []), ...this.legs]) if (p) { p.x += mx; p.y += my; }
+        for (const l of this.legs) { l.sx += mx; l.sy += my; }
+        this.x += mx; this.y += my;
+      }
       if (dt > 0 && !jump) {
         const k = ease(7, dt);
         this.vx += ((x - this.x) / dt - this.vx) * k; this.vy += ((y - this.y) / dt - this.vy) * k;

@@ -173,7 +173,7 @@
     }
 
     // ---- every frame -------------------------------------------------------------------
-    draw(g, cam, w, h, ratio, dt) {
+    draw(g, cam, w, h, ratio, dt, pace = 1) {
       this.clock += dt; this.rest -= dt;
       const z = cam.zoom, far = z < L.farZoom, want = z * ratio, size = this.world.size;
       // Sharpness goes in half steps of two, so pieces are seldom stretched.
@@ -186,6 +186,7 @@
         const key = `${far ? 'f' : 'n'}${scale.toFixed(3)}|${i}|${j}`, t = this.tiles.get(key);
         if (t) { show.push(t); t.used = this.clock; if (this.clock - t.shown < 0.35) whole = false; } else { whole = false; miss.push([key, i * span, j * span, Math.hypot((i + 0.5) * span - cam.x, (j + 0.5) * span - cam.y)]); }
       }
+      this.room = show.length + miss.length + L.spareTiles;
       if (!whole) { // what was there before stays underneath until the new piece is dry
         g.drawImage(this.base, 0, 0, size, size);
         for (const t of this.tiles.values()) if (t.scale !== scale && this.clock - t.used < 6 && t.x0 < x1 && t.y0 < y1 && t.x0 + t.span > x0 && t.y0 + t.span > y0) this.lay(g, t, 1);
@@ -195,16 +196,17 @@
         const t = this.fresh(); Object.assign(t, { key, x0: x, y0: y, span, scale, used: this.clock, shown: this.clock }); this.paint(t, far); this.tiles.set(key, t); show.push(t);
       }
       for (const t of show) this.lay(g, t, Math.min(1, (this.clock - t.shown) / 0.35));
+      if (this.tiles.size > this.room) { let old = null; for (const t of this.tiles.values()) if (!old || t.used < old.used) old = t; this.tiles.delete(old.key); old.c.width = old.c.height = 0; }
       // Repaint the oldest piece, one at a time, when nothing else needs doing.
       if (!miss.length && this.rest < 0 && show.length) {
         this.rest = 0.4;
         const old = show.reduce((a, b) => (a.born < b.born ? a : b));
-        if (this.clock - old.born > L.tileLife) { if (this.clock - (this.dusted ?? -99) > 20) { this.dusted = this.clock; this.dust(); } else this.paint(old, far); }
+        if (this.clock - old.born > L.tileLife / clamp(pace, 1, 12)) { if (this.clock - (this.dusted ?? -99) > 20 / clamp(pace, 1, 12)) { this.dusted = this.clock; this.dust(); } else this.paint(old, far); }
       }
     }
     lay(g, t, a) { const p = 1 / t.scale; g.globalAlpha = a; g.drawImage(t.c, t.x0 - p, t.y0 - p, t.span + 2 * p, t.span + 2 * p); g.globalAlpha = 1; }
     fresh() {
-      if (this.tiles.size < L.maxTiles) { const c = canvas(L.tile + 2, L.tile + 2); return { c, g: c.getContext('2d', { alpha: false }) }; }
+      if (this.tiles.size < this.room) { const c = canvas(L.tile + 2, L.tile + 2); return { c, g: c.getContext('2d', { alpha: false }) }; }
       let old = null; for (const t of this.tiles.values()) if (!old || t.used < old.used) old = t;
       this.tiles.delete(old.key); return old;
     }

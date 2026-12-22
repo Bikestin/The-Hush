@@ -1,0 +1,28 @@
+// Only with ?test in the address: hurry time along, and see how things stand.
+(() => {
+  const H = (globalThis.HUSH ||= {});
+  const SPEEDS = [0, 1, 5, 20, 100];
+
+  H.testPanel = (sim, pen) => {
+    const box = document.createElement('div'), row = document.createElement('div'), info = document.createElement('div');
+    box.id = 'testing'; box.append(row, info);
+    const self = { pace: 1, update };
+    const set = (n) => { self.pace = n; for (const b of row.children) b.setAttribute('aria-pressed', Number(b.dataset.n) === n); };
+    for (const n of SPEEDS) {
+      const b = document.createElement('button'); b.dataset.n = n; b.textContent = n ? `${n}×` : 'pause';
+      b.addEventListener('click', () => { set(n); b.blur(); }); row.append(b);
+    }
+    addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && SPEEDS[e.key] !== undefined) set(SPEEDS[e.key]); });
+    document.body.append(box); set(1);
+
+    let errors = 0, last = ''; addEventListener('error', (e) => { errors++; last = e.message; });
+    let t = 0, n = 0, from = sim.now;
+    function update(dt) {
+      t += dt; n++; if (t < 0.5) return;
+      const day = sim.now / H.config.time.day + H.config.time.startPhase, clock = (day % 1) * 24;
+      info.textContent = `day ${Math.floor(day) + 1}, ${String(Math.floor(clock)).padStart(2, '0')}:${String(Math.floor((clock % 1) * 60)).padStart(2, '0')} · grazers ${sim.grazers.length} · stalkers ${sim.stalkers.length} · skitters ${sim.skitters.length}\nherd: ${sim.herd.mode} · pack: ${sim.stalkers.length ? sim.pack.mode : 'none'} · ${Math.round(n / t)} fps · really ${((sim.now - from) / t).toFixed(0)}×${pen.remade ? ` · redrawn ${pen.remade}` : ''}${errors ? ` · errors ${errors}: ${last}` : ''}`;
+      t = n = 0; from = sim.now;
+    }
+    return self;
+  };
+})();

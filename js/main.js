@@ -3,14 +3,15 @@
   const H = (globalThis.HUSH ||= {});
   const { clamp } = H.util;
   const C = H.config, T = C.time;
-  const KEY = 'hush.world.v1';
+  const query = new URLSearchParams(location.search), testing = query.has('test');
+  const KEY = 'hush.world.v1' + (testing ? '.test' : ''); // a test never touches the real world
   const store = {
     get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
     set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* the world simply will not be remembered */ } },
   };
 
   // ?new starts another world, ?seed=123 a particular one. Otherwise the last one goes on.
-  const query = new URLSearchParams(location.search), kept = store.get();
+  const kept = store.get();
   const wanted = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
   let sim = null, owed = 0;
   if (!query.has('new') && kept && kept.world) {
@@ -19,7 +20,7 @@
     if (sim) owed = clamp((Date.now() - kept.at) / 1000, 0, T.catchUpLimit);
   }
   sim ||= new H.Sim(wanted ?? (Math.random() * 2 ** 32) >>> 0);
-  if (query.has('new')) try { history.replaceState(null, '', location.pathname); } catch { /* not allowed here */ }
+  if (query.has('new')) try { history.replaceState(null, '', location.pathname + (testing ? '?test' : '')); } catch { /* not allowed here */ }
 
   const view = document.getElementById('view'), ear = document.getElementById('ear');
   const cam = new H.Camera(sim), pen = new H.Renderer(view, sim, cam), sound = new H.Sound();
@@ -27,13 +28,14 @@
 
   let level = 0, ratios = [];
   const resize = () => {
-    const w = innerWidth, h = innerHeight, own = devicePixelRatio || 1;
+    const w = innerWidth, h = innerHeight, own = Math.min(devicePixelRatio || 1, Math.sqrt(C.look.maxPixels / (w * h)));
     ratios = [...new Set(C.look.ratios.map((r) => Math.min(r, own)))]; level = Math.min(level, ratios.length - 1);
     pen.resize(w, h, ratios[level]); cam.resize(w, h); pen.page(document.getElementById('page'));
   };
   // If frames come late, draw a little less sharply. If that does not help, it was not the drawing: undo it.
   const pace = { n: 0, sum: 0, before: 0, settled: false, wait: 3 };
   const measure = (dt) => {
+    if (panel && panel.pace !== 1) return;
     if (pace.settled || (pace.wait -= dt) > 0) return;
     pace.sum += dt; if (++pace.n < 90) return;
     const ms = (pace.sum / pace.n) * 1000; pace.n = pace.sum = 0;
@@ -50,6 +52,7 @@
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => {
     sound.sleep(document.hidden);
+    if (!document.hidden) pen.check();
     if (document.hidden) { save(); away = Date.now(); }
     else if (away) { owed = clamp(owed + (Date.now() - away) / 1000, 0, T.catchUpLimit); away = 0; then = performance.now(); }
   });
@@ -57,6 +60,7 @@
   // ---- the loop ----------------------------------------------------------------------
   let then = performance.now(), bank = 0, dark = 1, wasBehind = false;
   const foot = (x, y, size, kind) => sound.foot(x, y, size, kind, cam);
+  const silent = () => {}, panel = testing && H.testPanel ? H.testPanel(sim, pen) : null;
   function frame(now) {
     requestAnimationFrame(frame);
     let dt = Math.max(0, now - then) / 1000; then = now; // the first frame can be dated before the page
@@ -64,6 +68,10 @@
     if (dt > 2) { owed = clamp(owed + dt, 0, T.catchUpLimit); dt = 0; }
     dt = Math.min(dt, 0.1);
 
+    if (owed > 0 && owed <= T.blink && !wasBehind) { // only a moment: catch up in one go
+      sim.quiet = true; for (; owed > 0; owed -= T.step) sim.step(); sim.quiet = false; owed = 0; pen.reset();
+    }
+    const pace = panel ? panel.pace : 1; cam.pace = pen.pace = pace;
     if (owed > 4) { // time passed without us: live through it behind closed eyes
       wasBehind = true; dark = Math.min(1, dark + dt * 2.5);
       if (dark >= 1) {
@@ -76,17 +84,19 @@
     } else {
       if (wasBehind) { wasBehind = false; owed = 0; pen.reset(); }
       dark = Math.max(0, dark - dt / C.look.fadeIn);
-      bank += dt;
-      for (let n = 0; bank >= T.step && n < T.maxStepsPerFrame; n++) { sim.step(); bank -= T.step; }
+      bank += dt * pace;
+      const stop = performance.now() + 14, most = Math.max(T.maxStepsPerFrame, pace);
+      for (let n = 0; bank >= T.step && n < most && (pace <= 1 || performance.now() < stop); n++) { sim.step(); bank -= T.step; }
+      if (bank > T.step * 8) bank = 0; // slower than asked, never further and further behind
     }
-    for (const e of sim.events) { cam.notice(e); sound.event(e, cam); }
+    for (const e of sim.events) { cam.notice(e); if (pace <= 5) sound.event(e, cam); }
     sim.events.length = 0;
 
     const alpha = clamp(bank / T.step, 0, 1);
     cam.update(dt, alpha);
-    pen.updateRigs(alpha, dt, foot);
+    pen.updateRigs(alpha, pace ? dt : 0, pace <= 5 ? foot : silent);
     pen.draw(dt, alpha, dark * dark * (3 - 2 * dark));
-    sound.update(dt, sim, cam);
+    sound.update(dt, sim, cam); panel?.update(dt);
     if ((saved += dt) > T.saveEvery) { saved = 0; idle(save, { timeout: 4000 }); }
   }
   requestAnimationFrame(frame);

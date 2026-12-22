@@ -19,13 +19,24 @@
   class Renderer {
     constructor(view, sim, cam) {
       this.view = view; this.sim = sim; this.cam = cam; this.g = view.getContext('2d', { alpha: false });
-      this.art = H.makeArt(); this.land = new H.Land(sim, this.art);
+      this.pace = 1; this.lost = false; this.remade = 0; this.checkAt = 5; this.make();
+      // A browser may take back its graphics memory at any moment, and every prepared drawing with it.
+      view.addEventListener('contextlost', () => { this.lost = true; });
+      view.addEventListener('contextrestored', () => this.remake());
       this.rigs = new Map(); this.prints = []; this.rings = []; this.time = 0; this.tick = 0;
       this.ribs = sim.world.ribs.map((r) => H.ribPoints(sim.world, r, 0));
       this.fog = Array.from({ length: L.mist }, (_, i) => ({ x: (i * 1777) % 6200, y: (i * 2903) % 6200, s: 1.1 + (i % 4) * 0.45, v: 9 + (i % 3) * 5, k: i % 4 }));
     }
     resize(w, h, ratio) { this.w = w; this.h = h; this.ratio = ratio; this.view.width = Math.round(w * ratio); this.view.height = Math.round(h * ratio); }
-    page(el) { const c = this.art.page(this.w, this.h); el.width = c.width; el.height = c.height; el.getContext('2d').drawImage(c, 0, 0); }
+    make() { this.art = H.makeArt(); this.land = new H.Land(this.sim, this.art); }
+    remake() { this.make(); this.lost = false; this.remade++; if (this.paper) this.page(this.paper); }
+    // Not every browser says so when it happens. The stone is solid in its middle; if it is not, it is gone.
+    check() {
+      const c = this.art.folded.c; let there = 0;
+      try { there = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3]; } catch { /* gone */ }
+      if (!there) this.remake();
+    }
+    page(el) { this.paper = el; const c = this.art.page(this.w, this.h); el.width = c.width; el.height = c.height; el.getContext('2d').drawImage(c, 0, 0); }
     reset() { this.rigs.clear(); this.prints.length = this.rings.length = 0; this.land.stale(); }
 
     updateRigs(alpha, dt, onFoot) {
@@ -40,7 +51,7 @@
         if (Math.abs(c.x - cam.x) > W || Math.abs(c.y - cam.y) > Hh) return;
         let r = this.rigs.get(c.id); if (!r) this.rigs.set(c.id, (r = new H.Rig(c)));
         r.tick = tick; r.act = c.act;
-        r.update(c, lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha), c.pa + (c.a - c.pa) * alpha, dt, this.time, onStep);
+        r.update(c, lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha), c.pa + (c.a - c.pa) * alpha, dt, this.time, onStep, Math.max(1, this.pace));
       };
       s.grazers.forEach(one); s.stalkers.forEach(one); one(s.mimic); one(s.last);
       for (const [id, r] of this.rigs) if (r.tick !== tick) this.rigs.delete(id);
@@ -51,6 +62,8 @@
 
     draw(dt, alpha, dark) {
       this.time += dt;
+      if (this.lost) return;
+      if (this.time > this.checkAt) { this.checkAt = this.time + 5; this.check(); }
       const { g, cam, sim, art } = this, w = sim.world, z = cam.zoom, R = this.ratio, t = this.time, light = sim.light, far = z < L.farZoom;
       const x0 = cam.x - this.w / 2 / z, y0 = cam.y - this.h / 2 / z, x1 = x0 + this.w / z, y1 = y0 + this.h / z, zr = z * R;
       const seen = (x, y, r) => x > x0 - r && x < x1 + r && y > y0 - r && y < y1 + r;
@@ -58,7 +71,7 @@
       const spin = (s, x, y, a, k) => { const c = Math.cos(a) * k * zr, n = Math.sin(a) * k * zr; g.setTransform(c, n, -n, c, (x - x0) * zr, (y - y0) * zr); g.drawImage(s.c, -s.w / 2, -s.h / 2, s.w, s.h); };
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.lineCap = g.lineJoin = 'round';
 
-      this.land.draw(g, cam, this.w, this.h, R, dt);
+      this.land.draw(g, cam, this.w, this.h, R, dt, this.pace);
       world();
       for (const p of w.ponds) if (p.level >= 0.1 && seen(p.x, p.y, p.r * 1.4)) this.glints(p);
 

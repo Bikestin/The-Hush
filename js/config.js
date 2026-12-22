@@ -21,6 +21,7 @@
     catchUpLimit: 2 * 3600, // longest absence that is lived through
     catchUpBudgetMs: 24,  // work per frame while catching up
     saveEvery: 40,
+    blink: 120,           // absences up to this long pass without the dark
   },
 
   grazer: {
@@ -191,7 +192,8 @@
     boil: 5,              // redrawn lines per second
     tile: 512,            // pixels; the land is painted once in pieces
     tileLife: 45,         // seconds until a piece is quietly repainted
-    maxTiles: 90,
+    spareTiles: 12,       // pieces kept beyond what is on screen
+    maxPixels: 3.4e6,     // never draw more than this at once; graphics memory is not endless
     farZoom: 0.34,        // below this, trees and plants are part of the land
     sun: 2.6,             // direction of every shadow
     shadow: 1.05,         // shadow length per height

@@ -22,6 +22,7 @@
       this.lz = Math.log(0.2);
       this.time = Math.random() * 100;
       this.manual = null;       // { idle, follow }
+      this.pace = 1;            // how fast the world runs, when testing
       this.queue = [];          // things noticed, not yet turned to
       this.recent = [];
     }
@@ -92,8 +93,16 @@
       return [shot.x, shot.y];
     }
 
+    // When time is hurried, move along with what is watched, so it stays in view.
+    carry(c, x, y) {
+      const w = this.carried;
+      if (w && w[0] === c.id && this.pace > 1) { this.x += (x - w[1]) * (1 - 1 / this.pace); this.y += (y - w[2]) * (1 - 1 / this.pace); }
+      this.carried = [c.id, x, y];
+    }
+
     // Something happened somewhere. Maybe it matters.
     notice(e) {
+      if (this.pace > 1 && this.queue.length > 1) return;
       const chance = K.notice[e.type];
       if (!chance || Math.random() > chance) return;
       const s = this.sim;
@@ -172,7 +181,7 @@
     glide(shot, dt, alpha) {
       let [tx, ty, c] = this.aim(shot);
       if (c) {
-        tx = lerp(c.px, c.x, alpha); ty = lerp(c.py, c.y, alpha);
+        tx = lerp(c.px, c.x, alpha); ty = lerp(c.py, c.y, alpha); this.carry(c, tx, ty);
         const lead = 1.6; tx += Math.cos(c.a) * c.v * lead; ty += Math.sin(c.a) * c.v * lead;
       }
       const s = K.driftSize / Math.max(0.5, this.zoom), t = this.time * K.driftSpeed * Math.PI * 2;
@@ -195,6 +204,7 @@
       if (before) { const after = this.toWorld(m.at[0], m.at[1]); this.x += before[0] - after[0]; this.y += before[1] - after[1]; }
       const c = m.follow && this.find(m.follow);
       if (c) {
+        this.carry(c, lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha));
         [this.x, this.vx] = damp(this.x, this.vx, lerp(c.px, c.x, alpha) + Math.cos(c.a) * c.v, K.settle, dt);
         [this.y, this.vy] = damp(this.y, this.vy, lerp(c.py, c.y, alpha) + Math.sin(c.a) * c.v, K.settle, dt);
       } else if (!m.held) {
