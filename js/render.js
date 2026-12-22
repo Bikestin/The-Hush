@@ -14,7 +14,7 @@
     return out;
   };
 
-  const WIDE = new Set(['stuck', 'look', 'still', 'flee', 'charge', 'watch', 'raise', 'call', 'catch']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'feast']);
+  const WIDE = new Set(['stuck', 'cower', 'rear', 'butt', 'beg', 'peck', 'look', 'still', 'flee', 'charge', 'watch', 'raise', 'call', 'catch']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'feast']);
 
   class Renderer {
     constructor(view, sim, cam) {
@@ -28,7 +28,7 @@
       this.fog = Array.from({ length: L.mist }, (_, i) => ({ x: (i * 1777) % 6200, y: (i * 2903) % 6200, s: 1.1 + (i % 4) * 0.45, v: 9 + (i % 3) * 5, k: i % 4 }));
     }
     resize(w, h, ratio) { this.w = w; this.h = h; this.ratio = ratio; this.view.width = Math.round(w * ratio); this.view.height = Math.round(h * ratio); }
-    make() { this.art = Object.assign(H.makeArt(this.sim.world.plan.tint), H.sceneArt()); this.land = new H.Land(this.sim, this.art); }
+    make() { this.art = Object.assign(H.makeArt(this.sim.world.plan.tint), H.sceneArt(), H.wildArt()); H.wildPrints(this.art); this.land = new H.Land(this.sim, this.art); }
     remake() { this.make(); this.lost = false; this.remade++; if (this.paper) this.page(this.paper); }
     // Not every browser says so when it happens. The stone is solid in its middle; if it is not, it is gone.
     check() {
@@ -54,7 +54,7 @@
         r.update(c, lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha), c.pa + (c.a - c.pa) * alpha, dt, this.time, onStep, Math.max(1, this.pace));
         if (r.tore && this.pace <= 5) onFoot(r.head.x, r.head.y, c.size, r.chew ? 'chew' : 'tear');
       };
-      s.grazers.forEach(one); s.stalkers.forEach(one); s.brimmers.forEach(one); one(s.mimic); one(s.last);
+      s.everyGrazer.forEach(one); s.everyStalker.forEach(one); s.brimmers.forEach(one); s.pickers.forEach(one); if (s.vesper.act !== 'gone') one(s.vesper); one(s.mimic); one(s.last);
       for (const [id, r] of this.rigs) if (r.tick !== tick) this.rigs.delete(id);
       const old = this.time - L.footprintLife;
       while (this.prints.length && (this.prints[0].t < old || this.prints.length > 700)) this.prints.shift();
@@ -86,10 +86,10 @@
         for (const b of sim.blooms) if (seen(b.x, b.y, 30)) { const v = smooth(0, 200, sim.now - b.born); if (v <= 0) continue; const q = 50 * b.size * (0.2 + 0.7 * v); g.drawImage(art.blooms[b.kind][(wind + (b.x | 0)) & 1].c, b.x - q / 2, b.y - q / 2, q, q); }
       }
       for (const p of sim.garden) if (seen(p.x, p.y, 60)) this.root(p, t);
-      g.globalAlpha = 1;
+      g.globalAlpha = 1; this.wildGround(seen, spin, alpha);
       for (const b of sim.bodies) if (seen(b.x, b.y, 90)) { g.globalAlpha = 1 - smooth(0.5, 1, b.sink); 
         // It jerks when they pull at it, and there is less and less of it.
-        const pulled = sim.now - (b.eatenAt ?? -9) < 0.6, a = b.a + (pulled ? Math.sin(t * 24) * 0.035 + Math.sin(t * 5.1) * 0.05 : 0), x = b.x + (pulled ? Math.sin(t * 4.3) * 2 : 0), y = b.y + (pulled ? Math.cos(t * 3.7) * 2 : 0), k = b.size * (1 - b.sink * 0.15), o = g.globalAlpha, bare = b.kind === 'grazer' ? 1 - smooth(0.05, 0.6, b.meat) : 0;
+        const pulled = sim.now - (b.eatenAt ?? -9) < 0.6, a = b.a + (pulled ? Math.sin(t * 24) * 0.035 + Math.sin(t * 5.1) * 0.05 : 0), x = b.x + (pulled ? Math.sin(t * 4.3) * 2 : 0), y = b.y + (pulled ? Math.cos(t * 3.7) * 2 : 0), k = b.size * (1 - b.sink * 0.15) * (1 - 0.18 * (b.carried || 0)), o = g.globalAlpha, bare = b.kind === 'grazer' ? 1 - smooth(0.05, 0.6, b.meat) : 0;
         if (bare > 0) { g.globalAlpha = o; spin(art.bones, x, y, a, k); }
         g.globalAlpha = o * (1 - bare); spin(art.dead[b.kind], x, y, a, k * (0.72 + 0.28 * Math.max(b.meat, 0.2)));
       }
@@ -105,12 +105,13 @@
       list.sort((a, b) => a.h - b.h);
       const small = sim.skitters.filter((s) => s.act !== 'gone' && seen(s.x, s.y, 20));
       this.shadows(list, small, alpha);
-      flat(); this.hull(seen, false);
+      flat(); this.hull(seen, false); this.wildLife(seen, spin, alpha);
       for (const s of small) { const run = s.v > 14, f = (Math.floor(t * (run ? 14 : 3)) + s.id) % 3; spin(art.skitter[run ? 1 : 0][f], lerp(s.px, s.x, alpha), lerp(s.py, s.y, alpha), s.a, s.size * (run ? 1 + 0.07 * Math.sin(t * 26 + s.id) : 1) * Math.max(1, 0.42 / z)); }
       for (const r of list) if (r.kind !== 'last') this.creature(r, far);
-      flat(); this.fireLayer(seen); this.hull(seen, true);
+      this.wildOver(seen, spin); flat(); this.fireLayer(seen); this.hull(seen, true);
       for (const r of list) if (r.kind === 'last') this.creature(r, far);
       flat(); if (!far) this.forest(seen);
+      this.sailOver(alpha);
 
       this.clouds(dt);
       // Curls of mist, carried by the same wind the animals smell on
@@ -243,7 +244,7 @@
       };
       const face = () => {
         // The mimic has never been seen to blink.
-        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = r.chew ? (Math.sin(this.time * 15) > 0 ? 2 : 0) : r.act === 'court' ? (Math.sin(this.time * 0.8 + r.id) > -0.2 ? 1 : 0) : r.act === 'gulp' ? 1 : blink || r.act === 'sleep' || r.act === 'clamp' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
+        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = r.chew ? (Math.sin(this.time * 15) > 0 ? 2 : 0) : r.act === 'court' ? (Math.sin(this.time * 0.8 + r.id) > -0.2 ? 1 : 0) : r.act === 'gulp' ? 1 : blink || r.act === 'sleep' || r.act === 'clamp' || r.act === 'brood' || r.act === 'rise' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
         put(A.heads[mood][f], head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * (last ? 1 : 1.12));
       };
       const body = () => {

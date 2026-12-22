@@ -46,7 +46,7 @@
 
     shoot(shot) {
       const small = clamp(Math.min(this.w, this.h) / 800, 0.6, 1.25);
-      const who = shot.kind === 'follow' && this.find(shot.id)?.kind, group = who === 'last' || who === 'skitter' ? who : shot.kind;
+      const who = shot.kind === 'follow' && this.find(shot.id)?.kind, group = K.zoom[who] ? who : shot.kind;
       this.shot = {
         age: 0, hold: rnd(K.hold[shot.kind]), zoom: shot.kind === 'land' ? this.fit * 1.12 : rnd(K.zoom[group]) * small, ...shot,
       };
@@ -58,15 +58,17 @@
       // Something was here. Stay with the place after it has gone.
       if (was && was.kind === 'follow' && Math.random() < 0.13) return this.shoot({ kind: 'empty', x: this.x, y: this.y });
       // One of the herd. If it has a visitor, the camera does not know the difference.
-      const herd = s.grazers.slice();
+      const herd = s.everyGrazer;
       if (s.mimic.state === 'joined') herd.push(s.mimic);
       for (const g of herd) add((K.weight.grazer / herd.length) * (was?.id === g.id ? 0 : 1), { kind: 'follow', id: g.id });
       add(was?.id === s.last.id ? 0 : K.weight.last, { kind: 'follow', id: s.last.id });
-      for (const g of s.stalkers) add(was?.id === g.id ? 0 : K.weight.stalker / s.stalkers.length, { kind: 'follow', id: g.id });
+      const hunt = s.everyStalker; for (const g of hunt) add(was?.id === g.id ? 0 : K.weight.stalker / hunt.length, { kind: 'follow', id: g.id });
       for (const g of s.brimmers) add(was?.id === g.id ? 0 : ((g.plan === 'carry' || g.plan === 'eat' ? 1.6 : 1) * K.weight.brimmer) / s.brimmers.length, { kind: 'follow', id: g.id });
+      for (const g of s.pickers) add(was?.id === g.id ? 0 : ((g.body ? 1.8 : 1) * K.weight.picker) / s.pickers.length, { kind: 'follow', id: g.id });
+      if (s.vesper.act !== 'gone') add(was?.id === s.vesper.id ? 0 : K.weight.vesper, { kind: 'follow', id: s.vesper.id });
       const out = s.skitters.filter((o) => o.act !== 'gone');
       if (out.length) { const o = out[Math.floor(Math.random() * out.length)]; add(K.weight.skitter, { kind: 'follow', id: o.id }); }
-      if (herd.length > 1) add(was?.kind === 'herd' ? 0 : K.weight.herd, { kind: 'herd' });
+      for (const i of [0, 1]) if (s.herdAt(i).grazers.length > 1) add(was?.kind === 'herd' ? 0 : K.weight.herd / 2, { kind: 'herd', tribe: i });
       add(was?.kind === 'land' ? 0 : K.weight.land, { kind: 'land' });
       add(was?.kind === 'dead' ? 0 : K.weight.dead, this.deadShot());
       if (was?.kind !== 'empty') {
@@ -89,7 +91,7 @@
     aim(shot) {
       const s = this.sim;
       if (shot.kind === 'follow') { const c = this.find(shot.id); return c ? [c.x, c.y, c] : [shot.x ?? this.x, shot.y ?? this.y]; }
-      if (shot.kind === 'herd') return [s.herd.cx ?? this.x, s.herd.cy ?? this.y];
+      if (shot.kind === 'herd') { const h = s.herdAt(shot.tribe || 0).herd; return [h.cx ?? this.x, h.cy ?? this.y]; }
       if (shot.kind === 'land') return [s.world.size / 2, s.world.size / 2];
       return [shot.x, shot.y];
     }
@@ -110,8 +112,12 @@
       if (e.type === 'death') this.queue.push({ in: 1.5, shot: { kind: 'empty', x: e.x, y: e.y, hold: 34, zoom: 1.35 } });
       else if (e.type === 'left') this.queue.push({ in: 3, shot: { kind: 'empty', x: e.x, y: e.y, hold: 21, zoom: 1.2 } });
       else if (e.type === 'hunt') this.queue.push({ in: 0.2, urgent: true, shot: { kind: 'follow', id: e.prey, hold: 26, zoom: 1.05 } });
-      else if (e.type === 'flee' || e.type === 'escape') this.queue.push({ in: 0.6, shot: { kind: 'herd', hold: 20, zoom: 0.8 } });
-      else if (e.type === 'stalk') { const o = s.stalkers[Math.floor(Math.random() * s.stalkers.length)]; if (o) this.queue.push({ in: 2, shot: { kind: 'follow', id: o.id, hold: 45, zoom: 1.1 } }); }
+      else if (e.type === 'flee' || e.type === 'escape') this.queue.push({ in: 0.6, shot: { kind: 'herd', tribe: s.nearHerd(e.x, e.y), hold: 20, zoom: 0.8 } });
+      else if (e.type === 'eyes' || e.type === 'taken') this.queue.push({ in: 0.2, urgent: e.type === 'taken', shot: { kind: 'empty', x: e.x, y: e.y, hold: 20, zoom: 1.35 } });
+      else if (e.type === 'standoff' || e.type === 'brawl' || e.type === 'hatch' || e.type === 'found') this.queue.push({ in: 0.5, shot: { kind: 'empty', x: e.x, y: e.y, hold: 24, zoom: e.type === 'hatch' ? 1.9 : 0.95 } });
+      else if (e.type === 'sail') this.queue.push({ in: 9, shot: { kind: 'follow', id: e.id, hold: 13 } });
+      else if (e.type === 'rise') this.queue.push({ in: 0.2, shot: { kind: 'follow', id: e.id, hold: 34 } });
+      else if (e.type === 'stalk') { const o = s.everyStalker.sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0]; if (o) this.queue.push({ in: 2, shot: { kind: 'follow', id: o.id, hold: 45, zoom: 1.1 } }); }
       else if (e.type === 'rain') { const o = s.brimmers[Math.floor(Math.random() * s.brimmers.length)]; if (o) this.queue.push({ in: 9, shot: { kind: 'follow', id: o.id, hold: 36, zoom: 1.25 } }); }
       else if (e.type === 'pour' || e.type === 'ate') this.queue.push({ in: 0.5, shot: { kind: 'follow', id: e.id, hold: 22, zoom: 1.7 } });
       else if (e.type === 'court' || e.type === 'feast') this.queue.push({ in: 0.8, shot: { kind: 'follow', id: e.id, hold: 24, zoom: e.type === 'court' ? 1.7 : 2 } });
@@ -145,7 +151,7 @@
     }
     click(sx, sy) {
       let best = null, bd = 1e9;
-      const list = this.sim.creatures().filter((c) => c.act !== 'gone' && !(c.kind === 'mimic' && c.shape < 0.2));
+      const list = [...this.sim.creatures(), this.sim.vesper].filter((c) => c.act !== 'gone' && !(c.kind === 'mimic' && c.shape < 0.2));
       for (const c of list) {
         const spec = C.bodies3d[c.kind] || { height: 8, len: 14 }, [x, y, k] = this.project(c.x, c.y, spec.height * c.size * 0.8);
         const d = Math.hypot(x - sx, y - sy) - spec.len * c.size * 0.5 * k;
@@ -180,7 +186,7 @@
       else if (shot.kind === 'follow') {
         const c = this.find(shot.id);
         if (!c) Object.assign(shot, { kind: 'empty', x: this.x, y: this.y, hold: shot.age + 14 });
-        else if (c.act === 'gone' || (c === this.sim.mimic && c.state === 'hidden')) Object.assign(shot, { kind: 'empty', x: c.x, y: c.y, hold: shot.age + 10 });
+        else if (c.act === 'gone' || c.state === 'away' || (c === this.sim.mimic && c.state === 'hidden')) Object.assign(shot, { kind: 'empty', x: c.x, y: c.y, hold: shot.age + 10 });
       }
       this.glide(this.shot, dt, alpha);
     }

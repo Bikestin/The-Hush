@@ -12,10 +12,12 @@
     stalker: HULL | WATER | EDGE, // the forest does not stop these
     skitter: HULL | WATER | EDGE,
     brimmer: HULL | WATER | FOREST | EDGE, // no sky in there
+    picker: HULL | WATER | EDGE,
+    vesper: HULL | WATER | EDGE,
   };
   const SAVE_VERSION = 6;
   // Everything that is remembered. Lists of small numbers are packed further down.
-  const KEEP = ['step_', 'nextId', 'bodies', 'mourn', 'linger', 'blooms', 'strangersAt', 'leftPlaces', 'herd', 'grazers', 'stalkers', 'skitters', 'burrows', 'pack', 'packAt', 'mimic', 'last', 'pulse', 'hush', 'sky', 'pooled', 'water', 'lake', 'love', 'brimmers', 'brimmersAt', 'garden', 'fire', 'flow', 'frost', 'yearShift'];
+  const KEEP = ['step_', 'nextId', 'bodies', 'mourn', 'linger', 'blooms', 'strangersAt', 'leftPlaces', 'herd', 'grazers', 'stalkers', 'skitters', 'burrows', 'pack', 'packAt', 'mimic', 'last', 'pulse', 'hush', 'sky', 'pooled', 'water', 'lake', 'love', 'brimmers', 'brimmersAt', 'garden', 'fire', 'flow', 'frost', 'yearShift', 'tribes', 'pickers', 'pickersAt', 'nest', 'under', 'sail', 'vesper', 'hatch', 'delvers', 'midges', 'riders', 'rained'];
   const PACKED = ['wear', 'soil', 'sort', 'burnt'];
   H.keep = KEEP;
 
@@ -33,6 +35,8 @@
       if (!this.water || !Array.isArray(this.pooled)) this.beginWater();
       if (!this.brimmers) this.beginBrimmers();
       if (!this.love) this.beginYoung();
+      if (!this.tribes) this.beginTribes();
+      if (!this.pickers) this.beginWild();
       this.refreshWater();
     }
 
@@ -172,7 +176,7 @@
 
     tell(type, at, extra) { if (!this.quiet) this.events.push({ type, x: at.x, y: at.y, id: at.id, ...extra }); }
 
-    creatures() { return [...this.grazers, ...this.stalkers, ...this.skitters, ...this.brimmers, this.mimic, this.last]; }
+    creatures() { return [...this.everyGrazer, ...this.everyStalker, ...this.skitters, ...this.brimmers, ...(this.pickers || []), this.mimic, this.last]; }
     // Which way the air moves. It carries smells, and everyone here knows it.
     get wind() { return this.world.windDir + Math.sin(this.now / 410) * 1.3 + this.sky.gust * 0.5 * Math.sin(this.now / 23); }
 
@@ -183,17 +187,15 @@
       this.updateWeather(dt);
       this.updateWater(dt);
       const was = (c) => { c.px = c.x; c.py = c.y; c.pa = c.a; };
-      this.grazers.forEach(was); this.stalkers.forEach(was); this.skitters.forEach(was); this.brimmers.forEach(was); was(this.mimic); was(this.last); was(this.herd.guide);
+      this.creatures().forEach(was); was(this.herd.guide); was(this.herdAt(1).herd.guide);
       this.omens();
-      this.updateHerd(dt);
-      // Backwards, since the dead leave the list.
-      for (let i = this.grazers.length - 1; i >= 0; i--) this.updateGrazer(this.grazers[i], i, dt);
-      this.updateSmall(dt);
-      this.updatePack(dt);
+      this.stepTribes(dt);
       this.updateBrimmers(dt);
-      this.updateYoung();
-      this.updateMimic(dt);
-      this.updateLast(dt);
+      this.youngTribes();
+      const m = this.mimic; if (m.state === 'hidden') m.tribe = this.nearHerd(m.x, m.y);
+      this.turnHerd(m.tribe || 0); this.updateMimic(dt);
+      this.turnHerd(this.nearHerd(this.last.x, this.last.y)); this.updateLast(dt); this.turnHerd(0);
+      this.updateWild(dt);
       this.spread();
       this.updateLandscape(dt); this.burn();
       this.ground(dt);
@@ -276,13 +278,13 @@
     }
     // Nobody stands inside anybody.
     spread() {
-      const list = this.mimic.state === 'hidden' ? this.grazers : [...this.grazers, this.mimic], L = this.last;
+      const all = this.everyGrazer, list = this.mimic.state === 'hidden' ? all : [...all, this.mimic], L = this.last;
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
         for (let j = i + 1; j < list.length; j++) {
-          const b = list[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-          const min = C.grazer.spacing * (a.size + b.size) * 0.5;
-          if (d < min) { const k = ((min - d) / d) * 0.05; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
+          const b = list[j], dx = b.x - a.x, dy = b.y - a.y; if (dx > 90 || dx < -90 || dy > 90 || dy < -90) continue;
+          const d = Math.sqrt(dx * dx + dy * dy) || 1, min = C.grazer.spacing * (a.size + b.size) * 0.5;
+          if (Math.abs(dy) < min && d < min) { a.shoved = b.shoved = true; const k = ((min - d) / d) * 0.05; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
         }
         const dx = a.x - L.x, dy = a.y - L.y, d = Math.hypot(dx, dy) || 1;
         if (d < C.last.personalSpace) {
@@ -290,8 +292,8 @@
           if (a.fear !== undefined) a.fear = Math.min(1, a.fear + 0.01);
         }
       }
-      for (const c of list) this.collide(c);
-      const S = this.stalkers;
+      for (const c of list) if (c.shoved) { c.shoved = false; this.collide(c); }
+      const S = this.everyStalker;
       for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) {
         const a = S[i], b = S[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
         if (d < 44) { const k = ((44 - d) / d) * 0.06; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }

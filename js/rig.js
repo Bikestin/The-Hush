@@ -14,6 +14,8 @@
     clamp: [0.8, 0.1, 0.15], catch: [0.3, 1.5, 0.75], pour: [0.34, 0.1, 1.0], tend: [0.12, 0.35, 1.05],
     court: [0, 1.3, 0.95], feast: [0.3, 0.7, 0.8], gulp: [0.12, 2.6, 0.5],
     stuck: [0.5, 1.5, 0.85],
+    cower: [0.55, 0.3, 0.6], butt: [0.12, 0.35, 1.35], rear: [-0.1, 1.55, 0.6],
+    beg: [0.1, 1.2, 1.1], peck: [0.3, 0.05, 1.25], brood: [0.75, 0.5, 0.6], rise: [0.93, 0.1, 0.4], sip: [0.1, 0.12, 1.1], stare: [-0.04, 1.35, 0.9],
     chase: [0.06, 0.9, 1.3], bite: [0.2, 0.5, 1.4], pant: [0.3, 0.7, 0.95],
   };
 
@@ -72,6 +74,9 @@
         else { aim(1.25 + 0.16 * Math.sin(time * 15), 0.55, Math.sin(time * 1.7 + this.id) * 0.3); this.chew = true; }
         this.tore = was < 0.34 && u >= 0.34 || was < 0.56 && u >= 0.56;
       } else this.tore = false;
+      // Quick, repeated, and each at its own time
+      if (c.act === 'peck') { const u = (time * 1.15 + this.id * 0.37) % 1, k = ease(11, dt); this.headH += ((u < 0.45 ? 0.02 : 0.55) - this.headH) * k; quick = 2.4; }
+      if (c.act === 'butt') { const k = ease(9, dt); this.reach += (0.9 + 0.75 * Math.abs(Math.sin(time * 3.1 + this.id)) - this.reach) * k; quick = 2; }
 
       // Feet
       const speed = Math.hypot(this.vx, this.vy), stepTime = s.stepTime * clamp(1.25 - speed / 72, 0.42, 1.2) * Math.sqrt(size);

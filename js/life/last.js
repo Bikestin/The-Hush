@@ -13,7 +13,7 @@
       L.lonely = clamp(L.lonely + (dt / c.lonelyTime) * (near ? 0.35 : 1), 0, 1); // the herd is not its kind, but it is something
       if (p >= 0 && p < C.pulse.look + 4) { L.act = 'look'; this.halt(L, dt); this.face(L, w.deadCentre.x, w.deadCentre.y, dt, 1.5); return; }
       if (this.hushed) { this.halt(L, dt); L.act = 'still'; return; }
-      if (this.dodgeFire(L, dt, c.speed * 2)) { L.goal = null; return; }
+      if (this.dodgeFire(L, dt, c.speed * 2)) { L.goal = null; L.state = 'roam'; L.pause = 0; return; }
 
       if (L.state === 'raise' || L.state === 'listen') {
         this.halt(L, dt);
@@ -22,7 +22,7 @@
           L.state = 'listen'; L.calledAt = t; L.until = t + r.pair(c.listen); L.toward = null;
           this.tell('call', L);
           const m = this.mimic;
-          if (m.state === 'hidden' && m.visits && Math.hypot(m.x - L.x, m.y - L.y) > C.mimic.fleeRange + 300 && r.next() < (this.stalkers.some((s) => Math.hypot(s.x - m.x, s.y - m.y) < 1300) ? C.mimic.answerChance : C.mimic.answerIdle)) {
+          if (m.state === 'hidden' && m.visits && Math.hypot(m.x - L.x, m.y - L.y) > C.mimic.fleeRange + 300 && r.next() < (this.everyStalker.some((s) => Math.hypot(s.x - m.x, s.y - m.y) < 1300) ? C.mimic.answerChance : C.mimic.answerIdle)) {
             // The hunters are near it, and they fear the last one. So it brings the last one here.
             m.why = 'fear'; m.state = 'answer'; m.answered = false; m.since = t; m.until = t + r.pair(C.mimic.answerDelay);
           }

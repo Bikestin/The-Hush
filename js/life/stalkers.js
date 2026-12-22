@@ -10,7 +10,7 @@
     beginPack(herdSpot) {
       this.stalkers = [];
       const den = this.denSite(herdSpot);
-      this.pack = { mode: 'rest', den: [den.x, den.y], until: 0, prey: 0, body: 0, goal: null, ring: c.ring, shy: 0, spots: [] };
+      this.pack = { mode: 'rest', den: [den.x, den.y], until: 0, prey: 0, body: 0, goal: null, ring: c.ring, shy: 0, spots: [], marks: [] };
       for (let i = 0; i < c.startCount; i++) this.addStalker(den.x + this.rng.range(-60, 60), den.y + this.rng.range(-60, 60), this.rng.range(900, 3600), 0.43);
     },
     // Inside the forest's edge: cover, and a view of the plain.
@@ -43,10 +43,11 @@
       if (!S.length) {
         if (!this.packAt) this.packAt = t + c.arriveAfter;
         else if (t > this.packAt) {
-          this.packAt = 0;
+          this.packAt = 0; if (this.branch('stalker')) { const d = this.denSite({ x: this.herd.cx, y: this.herd.cy }); Object.assign(P, { mode: 'rest', until: t + 60, den: [d.x, d.y], prey: 0, body: 0, spots: [], marks: [] }); return; }
+          const e = this.edgePlace();
           const d = this.denSite({ x: this.herd.cx, y: this.herd.cy });
           Object.assign(P, { mode: 'rest', den: [d.x, d.y], prey: 0, body: 0, spots: [] });
-          for (let i = 0; i < 2; i++) this.addStalker(d.x + i * 50, d.y, 1200, 0.4);
+          for (let i = 0; i < 2; i++) this.addStalker(e.x + i * 50, e.y, 1200, 0.4);
         }
         return;
       }
@@ -127,7 +128,7 @@
       this.herd.tracks.forEach((m, i) => { if (Math.hypot(m[0] - cx, m[1] - cy) < 1700) list.push([m[0], m[1], 0.7 + i * 0.16]); });
       let best = [cx, cy], bs = -1e9;
       for (const q of list) {
-        const d = Math.hypot(q[0] - cx, q[1] - cy), s = q[2] - d / 2600 - (d < 330 ? 3 : 0) + r.next() * 0.8;
+        const d = Math.hypot(q[0] - cx, q[1] - cy), s = q[2] - d / 2600 - (d < 330 ? 3 : 0) - (this.tribes ? this.foreign(q[0], q[1]) * (1.3 - P.hunger) : 0) + r.next() * 0.8;
         if (s > bs) { bs = s; best = [q[0], q[1]]; }
       }
       return best;
@@ -184,7 +185,7 @@
       const dl = dist(s, L);
       if (dl < c.fearsLast * 0.75 || s.fear > 0.15) {
         s.why = 'fear'; s.act = 'flee'; s.snack = 0; s.placed = true;
-        const from = dl < c.fearsLast ? L : { x: this.herd.cx ?? s.x + 1, y: this.herd.cy ?? s.y }, d = Math.max(1, dist(s, from));
+        const from = dl < c.fearsLast ? L : s.scare && t < s.scare[2] ? { x: s.scare[0], y: s.scare[1] } : { x: this.herd.cx ?? s.x + 1, y: this.herd.cy ?? s.y }, d = Math.max(1, dist(s, from));
         place(s.x + ((s.x - from.x) / d) * 260, s.y + ((s.y - from.y) / d) * 260, s.wind > 0.1 ? 46 : c.speed, 20);
         return;
       }
@@ -234,7 +235,7 @@
         const d = dist(s, p), ahead = clamp(d / c.sprint, 0, 2.2) * (index % 2 ? 1.35 : 0.8); // one follows, one cuts it off
         s.act = 'chase';
         place(p.x + Math.cos(p.a) * p.v * ahead, p.y + Math.sin(p.a) * p.v * ahead, s.wind > 0.05 ? c.sprint : c.speed, 5);
-        if (d < c.grip * (0.6 + 0.4 * p.size) + 8) { p.held = t; p.fear = 1; p.health -= (c.bite * s.size * dt) / (0.35 + 0.65 * p.size); s.v *= 0.9; s.act = 'bite'; }
+        if (d < c.grip * (0.6 + 0.4 * p.size) + 8) { p.held = t; p.heldBy = this.tribes.p; p.fear = 1; p.health -= (c.bite * s.size * dt) / (0.35 + 0.65 * p.size); s.v *= 0.9; s.act = 'bite'; }
       } else if (P.mode === 'pant') { this.halt(s, dt); s.act = 'pant'; s.why = 'rest'; }
       else if (P.mode === 'feed') {
         const b = this.bodies.find((o) => o.id === P.body);

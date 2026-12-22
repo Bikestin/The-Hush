@@ -67,10 +67,10 @@
   };
   Object.assign(H.Land.prototype, {
     beds(g, near, x0, y0, span) {
-      const w = this.world; for (const s of w.streams) {
+      const w = this.world, soil = (w.plan.tint.ground || I.ground)[0]; for (const s of w.streams) {
         const b = s.box; if (b[0] > x0 + span + 60 || b[1] > y0 + span + 60 || b[2] < x0 - 60 || b[3] < y0 - 60) continue;
         const p = H.streamShape(w, s, 1).body; g.lineCap = g.lineJoin = 'round';
-        g.strokeStyle = 'rgba(12,10,18,.8)'; g.lineWidth = 5; g.stroke(p); g.fillStyle = I.ground[0]; g.fill(p); g.fillStyle = 'rgba(12,10,18,.4)'; g.fill(H.streamShape(w, s, 0.5).body);
+        g.strokeStyle = 'rgba(12,10,18,.8)'; g.lineWidth = 5; g.stroke(p); g.fillStyle = soil; g.fill(p); g.fillStyle = 'rgba(12,10,18,.4)'; g.fill(H.streamShape(w, s, 0.5).body);
         g.strokeStyle = 'rgba(147,150,170,.25)'; g.lineWidth = 1.6; for (const l of H.streamShape(w, s, 1).lines) g.stroke(l);
       }
     },

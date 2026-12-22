@@ -12,7 +12,7 @@
       const h = this.herd, g = this.grazers, t = this.now, w = this.world, r = this.rng;
       if (g.length < c.strangersBelow) {
         if (!this.strangersAt) this.strangersAt = t + c.strangersAfter;
-        else if (t > this.strangersAt - (g.length ? 0 : c.strangersAfter * 0.6)) this.strangersArrive();
+        else if (t > this.strangersAt - (g.length ? 0 : c.strangersAfter * 0.6)) { this.strangersAt = 0; if (!this.branch('grazer')) this.strangersArrive(); return; }
       } else this.strangersAt = 0;
       if (!g.length) { h.mode = 'graze'; h.threat = null; return; }
 
@@ -26,6 +26,7 @@
 
       if (this.frozen()) return;
       if (this.watchForDanger(dt)) return;
+      if (this.tribes && this.meetRivals(dt)) return;
       if (thirst > 0.78 && h.mode !== 'water' && h.mode !== 'drink' && h.mode !== 'dry') { if (this.mourn && this.mourn.begun) this.mourn = null; h.goal = null; this.seekWater(); } // thirst will not wait, even for the dead
       if ((h.mode !== 'water' || thirst < 0.6) && this.grieveTogether(cx, cy)) return;
 
@@ -117,14 +118,14 @@
     // Run, stare, or carry on. Returns true while danger decides for them.
     watchForDanger(dt) {
       const h = this.herd, t = this.now, r = this.rng;
-      if (this.step_ % 4 === 0) for (const s of this.stalkers) {
+      if (this.step_ % 4 === 0) for (const s of this.everyStalker) {
         for (const g of this.grazers) if (this.notices(g, s)) {
           if (t - (s.seen ?? -99) > 12) { this.tell('alarm', g, { size: g.size }); g.act = 'watch'; }
           s.seen = t; g.fear = 1; break;
         }
       }
       let near = null, nd = 1e9;
-      for (const s of this.stalkers) {
+      for (const s of this.everyStalker) {
         if (t - (s.seen ?? -99) > 7) continue;
         const d = Math.hypot(s.x - h.cx, s.y - h.cy);
         if (d < nd) { nd = d; near = s; }
@@ -134,12 +135,12 @@
         h.threat = { x: blaze.x, y: blaze.y, t, id: 0, fire: true };
         if (h.mode !== 'flee') { this.tell('flee', { x: h.cx, y: h.cy }); h.fleeAt = 0; h.mode = 'flee'; h.guide.x = h.cx; h.guide.y = h.cy; h.guide.path = null; }
       }
-      const feeding = near && this.pack.mode === 'feed';
+      const feeding = near && this.packOf(near).mode === 'feed';
       if (near && nd < (feeding ? 420 : 760)) {
         let close = 1e9;
         for (const g of this.grazers) if (Math.hypot(g.x - h.cx, g.y - h.cy) < 700) close = Math.min(close, dist(g, near));
         h.threat = { x: near.x, y: near.y, t, id: near.id };
-        if (close < c.bolt || this.pack.mode === 'chase') {
+        if (close < c.bolt || this.packOf(near).mode === 'chase') {
           if (h.mode !== 'flee') { this.learnDread(near.x, near.y, 0.55); this.tell('flee', { x: h.cx, y: h.cy }); h.fleeAt = 0; h.mode = 'flee'; h.guide.x = h.cx; h.guide.y = h.cy; h.guide.path = null; }
         } else if (h.mode !== 'flee' && h.mode !== 'wary') { h.mode = 'wary'; h.until = t + 16; }
       }
@@ -165,7 +166,7 @@
         const a = (i / 16) * TAU, x = h.cx + Math.cos(a) * 640, y = h.cy + Math.sin(a) * 640;
         if (x < 330 || y < 330 || x > w.size - 330 || y > w.size - 330 || w.nav[w.cellOf(x, y)] & MASK.grazer) continue;
         let s = w.clear(h.cx, h.cy, x, y, MASK.grazer) ? 0 : -420;
-        for (const o of this.stalkers) if (this.now - (o.seen ?? -99) < 20) s += Math.min(900, Math.hypot(o.x - x, o.y - y)) + Math.cos(angDiff(Math.atan2(h.cy - o.y, h.cx - o.x), a)) * 260;
+        for (const o of this.everyStalker) if (this.now - (o.seen ?? -99) < 20) s += Math.min(900, Math.hypot(o.x - x, o.y - y)) + Math.cos(angDiff(Math.atan2(h.cy - o.y, h.cx - o.x), a)) * 260;
         const dl = Math.hypot(L.x - x, L.y - y); if (dl < 1300) s += (1300 - dl) * 0.55;
         if (this.fire.length) { const f = this.fireNear(x, y, 900); if (f) s -= (900 - Math.hypot(f.x - x, f.y - y)) * 1.6; }
         s -= w.forestAt(x, y) * 400 + this.dreadAt(x, y) * 120;
@@ -178,10 +179,10 @@
     grieveTogether(cx, cy) {
       const h = this.herd, m = this.mourn, t = this.now, r = this.rng;
       if (m) {
-        const taken = this.stalkers.some((s) => Math.hypot(s.x - m.x, s.y - m.y) < 480);
+        const taken = this.everyStalker.some((s) => Math.hypot(s.x - m.x, s.y - m.y) < 480);
         if (!m.begun) {
           // If something is eating, they wait far off, and come back for what is left.
-          if (t > m.giveUp || !this.bodies.some((b) => b.id === m.body)) this.mourn = null;
+          if (t > m.giveUp || (!m.water && !this.bodies.some((b) => b.id === m.body))) this.mourn = null;
           else if (!taken && t > m.notBefore && Math.hypot(m.x - cx, m.y - cy) < c.mournRange * (m.killed ? 1.8 : 1)) { m.begun = true; m.until = t + r.pair(c.mournTime) + (m.killed ? 25 : 0); m.count = this.grazers.length; }
         } else if (t > m.until || taken) {
           this.tell('left', m);
@@ -223,21 +224,21 @@
       for (let i = 0; i < 34; i++) {
         const x = r.range(420, w.size - 420), y = r.range(420, w.size - 420), d = Math.hypot(x - h.cx, y - h.cy);
         if (w.nav[w.cellOf(x, y)] & MASK.grazer) continue;
-        const s = Math.min(45, this.foodNear(x, y, 330)) - d / 48 + (4 + 10 * this.season.dry) * smooth(1300, 300, this.waterFrom(x, y)) + this.season.cold * w.forestAt(x, y) * 26 - w.forestAt(x, y) * 14 - this.dreadAt(x, y) * 22;
+        const s = Math.min(45, this.foodNear(x, y, 330)) - d / 48 + (4 + 10 * this.season.dry) * smooth(1300, 300, this.waterFrom(x, y)) + this.season.cold * w.forestAt(x, y) * 26 - w.forestAt(x, y) * 14 - this.dreadAt(x, y) * 22 - this.rivalNear(x, y) * 26;
         if (d > 260 && s > bs) { bs = s; best = [x, y]; }
       }
       if (best) { h.mode = 'roam'; h.goal = best; } else h.mode = 'graze';
     },
+    rivalNear(x, y) { if (!this.tribes) return 0; const o = this.herdAt(1 - this.tribes.h), q = o.herd, L = this.herd.lostAt; let v = 0; if (o.grazers.length && q.cx !== undefined) v = Math.max(0, 1 - Math.hypot(q.cx - x, q.cy - y) / 900); if (L && this.now - L[2] < 1200) v = Math.max(v, 0.7 * (1 - Math.hypot(L[0] - x, L[1] - y) / 700)); return v; },
     waterFrom(x, y) { let d = 1e9; this.world.ponds.forEach((p, i) => { if (this.herd.memory[i] > 0.3) d = Math.min(d, Math.hypot(p.x - x, p.y - y) - p.r); }); return d; },
     remember(x, y) { this.leftPlaces.push([x, y]); if (this.leftPlaces.length > 8) this.leftPlaces.shift(); },
 
     strangersArrive() {
       const r = this.rng, w = this.world;
       this.strangersAt = 0;
-      const a = r.next() * TAU, d = w.size * 0.4;
-      const k = w.freeCell(w.size / 2 + Math.cos(a) * d, w.size / 2 + Math.sin(a) * d, MASK.grazer), n = w.navN;
-      const x = ((k % n) + 0.5) * C.world.navCell, y = (((k / n) | 0) + 0.5) * C.world.navCell;
+      const { x, y } = this.edgePlace(); // they come walking in, from wherever it is they come from
       if (!this.grazers.length) { const g = this.herd.guide; g.x = x; g.y = y; g.path = null; Object.assign(this.herd, { mode: 'graze', goal: null, cx: x, cy: y, dread: [] }); }
+      const p = this.farPlace({ x, y }, 700); this.herd.mode = 'roam'; this.herd.goal = [p.x, p.y]; this.tell('strangers', { x, y });
       for (let i = 5 + r.int(4); i > 0; i--) this.addGrazer(x + r.range(-90, 90), y + r.range(-90, 90), r.range(950, 2600));
     },
 
@@ -270,7 +271,10 @@
       }
       if (t > g.slotAt) { g.slotAt = t + r.range(30, 80); g.slot = this.newSlot(); }
 
+      this.ails(g, dt);
       if (this.dodgeFire(g, dt, c.flee)) return;
+      if (h.mode !== 'flee' && this.underSail(g)) { g.act = 'cower'; g.why = 'fear'; this.halt(g, dt * 2); g.fear = Math.max(g.fear, 0.25); return; } // until it has gone over
+      if (h.mode === 'stand') return this.faceRivals(g, index, c.speed, dt);
       if (g.stuck > t) { // the more it pulls, the worse it gets
         g.act = 'stuck'; g.why = 'fear'; g.v = 0; g.rest = Math.max(0, g.rest - dt / 60); return;
       }
@@ -280,7 +284,7 @@
       const grown = g.age > c.grownAt, calf = !grown && g.age < c.grownAt * 0.8, mum = calf && g.mother ? this.byId(g.mother) : null;
       // The very old fall behind, and so do the drained and the hurt.
       const weary = 1 - smooth(30, 260, g.life - g.age), able = lerp(1, 0.66, weary) * (0.78 + 0.22 * g.size) * (0.72 + 0.28 * g.health);
-      const sp = c.speed * able * (1 + g.fear * 0.35) * (g.sick > t ? 0.75 : 1);
+      const sp = c.speed * able * (1 + g.fear * 0.35) * (g.sick > t || g.ill > t ? 0.75 : 1);
 
       if (h.mode === 'flee' || h.mode === 'wary') {
         // Someone is caught. Some of them turn back.
@@ -377,7 +381,7 @@
         // A mother always will. The rest depends on who they are.
         if (o.mother !== g.id && g.brave < 0.62) continue;
         let best = null, bd = 90;
-        for (const s of this.stalkers) { const d = dist(s, o); if (d < bd) { bd = d; best = s; } }
+        for (const s of this.everyStalker) { const d = dist(s, o); if (d < bd) { bd = d; best = s; } }
         if (best) return best;
       }
       return null;
@@ -428,7 +432,7 @@
     find(id) {
       if (id === this.last.id) return this.last;
       if (id === this.mimic.id) return this.mimic;
-      return this.byId(id) || this.stalkers.find((s) => s.id === id) || this.skitters.find((s) => s.id === id) || this.brimmers.find((s) => s.id === id) || null;
+      return this.everyGrazer.find((g) => g.id === id) || this.everyStalker.find((s) => s.id === id) || this.skitters.find((s) => s.id === id) || this.brimmers.find((s) => s.id === id) || this.pickers.find((s) => s.id === id) || [this.under, this.sail, this.vesper].find((s) => s.id === id) || null;
     },
 
     die(g, index, killed = false) {
@@ -437,7 +441,7 @@
       this.bodies.push(body);
       const child = this.grazers.find((o) => o.mother === g.id);
       this.mourn = { x: g.x, y: g.y, body: body.id, begun: false, killed, notBefore: this.now + (killed ? 20 : 0), giveUp: this.now + 420, until: 0, child: child ? child.id : g.mother, count: this.grazers.length };
-      if (killed) { this.learnDread(g.x, g.y, 1); this.packAte(body); }
+      if (killed) { this.learnDread(g.x, g.y, 1); const was = this.tribes.p; this.turnPack(g.heldBy || 0); this.packAte(body); this.turnPack(was); }
       // The oldest one knew where the water was. Some of that goes too.
       if (!this.grazers.some((o) => o.age > g.age)) this.herd.memory = this.herd.memory.map((m) => lerp(m, this.rng.range(0.3, 0.8), 0.5));
       this.tell('death', body, { killed });

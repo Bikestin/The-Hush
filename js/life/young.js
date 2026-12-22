@@ -26,9 +26,8 @@
     willing(o, kind) {
       return o.age > C[kind].grownAt && o.life - o.age > 500 && !o.carrying && this.now > (o.bornAt || 0) + c.between && o.hunger < c.fed[kind] + 0.12 && o.health > 0.92 && !(o.fear > 0.15) && !(o.thirst > 0.6);
     },
-    updateYoung() {
-      if (this.step_ % 10) return;
-      for (const kind of ['grazer', 'brimmer', 'stalker']) {
+    updateYoung(tribe = 0) {
+      for (const kind of tribe ? ['grazer', 'stalker'] : ['grazer', 'brimmer', 'stalker']) {
         const M = this.love[kind], L = this.kin(kind), t = this.now, r = this.rng, good = this.goodTimes(kind);
         // Trust comes slowly and goes at once. Hunger or dusk only pause it.
         const scared = kind === 'grazer' ? this.herd.mode === 'flee' || this.herd.mode === 'wary' : kind === 'brimmer' ? L.some((b) => t < b.shut) : L.some((s) => s.fear > 0.3);

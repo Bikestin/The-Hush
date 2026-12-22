@@ -27,7 +27,7 @@
 
   grazer: {
     startCount: 13,
-    maxCount: 20,
+    maxCount: 17,
     speed: 23,
     hurry: 36,
     turn: 0.85,           // radians per second
@@ -71,7 +71,7 @@
   // Hunts the herd. Patient, few, and quick for only a few seconds.
   stalker: {
     startCount: 3,
-    maxCount: 5,
+    maxCount: 4,
     creep: 15,
     speed: 31,
     sprint: 65,
@@ -143,7 +143,7 @@
     arriveAfter: 620,
     temptsAt: 0.55,       // stalkers this hungry will try one
     temptRange: 430,
-    temptAgain: 80,
+    temptAgain: 125,
     harm: 0.03,
   },
   garden: { growTime: 125, dryTime: 330, rainTime: 420, witherTime: 420, keeps: 800, theftTime: 9, spacing: 74, most: 14 },
@@ -235,9 +235,23 @@
   soil: { cell: 130, perBite: 0.05, heals: 0.03, dung: 0.05 },
   fire: { most: 90, burns: [13, 24], spread: 0.045, harm: 0.09, scar: 1500, strikeChance: 0.6 },
   // A year, in seconds, and which parts of it are dry and which are cold
-  season: { year: 4560, start: 0.04, fade: 0.04, dry: [0.36, 0.67], cold: [0.67, 0.98] },
+  season: { year: 4560, start: 0.04, fade: 0.04, dry: [0.36, 0.66], cold: [0.67, 0.98] },
   streams: { width: 26, longest: 2100, stuckPerSecond: 0.012, stuckTime: [9, 24] },
   bodies: { sinkTime: 420 },
+
+  // The second herd and the second pack, and what happens where they meet
+  tribes: { secondHerd: 9, secondPack: 2, meet: 400, truce: 420, packMeet: 330, packTruce: 260, markLasts: 1500 },
+  // They come when something has died.
+  picker: { startCount: 5, maxCount: 8, speed: 27, run: 58, turn: 2.4, accel: 3, hungerTime: 1500, wastingTime: 800, grubTime: 420, smells: 2600, eatRate: 0.0042, fill: 2.2, grownAt: 500, lifespan: [3600, 6400], arriveAfter: 500 },
+  // It stays below. Drinking is a risk.
+  under: { hungerTime: 1500, wants: 0.62, waits: [6, 14], reach: 112 },
+  sail: { every: [240, 520], speed: 205, stoops: 0.45 },
+  vesper: { speed: 17, turn: 0.7, accel: 0.8, hungerTime: 420 },
+  hatch: { count: 30, lives: [110, 260] },
+  delver: { count: 3, speed: 9 },
+  midge: { count: 9 },
+  rider: { count: 7, most: 13, cleans: 1 / 170, hungerTime: 1200 },
+  ills: { tickTime: 2100, spreads: 0.05, lasts: [120, 220], immune: 2400, harm: 0.0014 },
   wear: { perSecond: 0.022, fade: 1 / 5400 },
 
   camera: {
@@ -251,10 +265,10 @@
     maxSpeed: 620,
     travelView: 620,      // pulls back while the target is farther than this
     hold: { follow: [22, 44], herd: [16, 28], land: [13, 18], empty: [9, 15], dead: [14, 22] },
-    zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], skitter: [2.0, 2.9], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
-    weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, brimmer: 17, herd: 12, land: 6, empty: 8, dead: 6 },
+    zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], skitter: [2.0, 2.9], under: [1.2, 1.6], vesper: [0.8, 1.2], sail: [0.5, 0.7], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
+    weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, brimmer: 15, picker: 9, vesper: 12, herd: 12, land: 6, empty: 8, dead: 6 },
     minHoldBeforeDistraction: 7,
-    notice: { strike: 1, stuck: 0.6, death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.4, ate: 0.3, filled: 0.9, court: 0.8, feast: 0.7 },
+    notice: { eyes: 0.7, sail: 0.35, standoff: 0.9, brawl: 0.9, found: 0.25, rise: 0.6, hatch: 0.6, taken: 1, strike: 1, stuck: 0.6, death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.4, ate: 0.3, filled: 0.9, court: 0.8, feast: 0.7 },
     driftSize: 9,
     driftSpeed: 0.13,
     panFriction: 2.6,
@@ -296,6 +310,7 @@
     last: ['#8c7d66', '#5a4f43', '#c9b78e'], moss: '#4b5a48',
     skitter: ['#91869a', '#5d5468', '#cfc4d3'],
     brimmer: ['#a68f8c', '#6b5a62', '#d2bfae'], bowl: '#2a2430', carried: '#5f8a99', root: ['#e2d6bd', '#a3907f', '#c4616a'], sprout: '#6f9a78',
+    picker: ['#4d4453', '#2f2937', '#685c68'], vesper: ['#d5d9ec', '#8c94b8', '#f0f2ff'],
     plant: ['#7ea69a', '#5c8580', '#c4e2d3'], bloom: '#ece2c4',
     tree: ['#15121d', '#262031', '#3a3149'],
     glow: [176, 226, 214], lastGlow: [244, 206, 140], deadGlow: [150, 176, 232], stareGlow: [244, 231, 166],
@@ -308,6 +323,8 @@
     mimic:   { len: 45, width: 20, height: 76, legPairs: 3, extraLeg: 1, spread: 27, stride: 28, stepTime: 0.84, lift: 15, neck: 36, head: 7.2, leg: 1.8, neckWidth: 7, tails: 2, tail: 22 },
     stalker: { len: 58, width: 23, height: 27, legPairs: 4, extraLeg: 0, spread: 37, stride: 34, stepTime: 0.4, lift: 10, neck: 15, head: 12.5, leg: 1.9, neckWidth: 13, tails: 1, tail: 52 },
     brimmer: { len: 58, width: 52, height: 25, legPairs: 3, extraLeg: 0, spread: 35, stride: 20, stepTime: 0.85, lift: 7, neck: 17, head: 9, leg: 3.4, neckWidth: 11, tails: 1, tail: 15 },
+    picker:  { len: 27, width: 17, height: 31, legPairs: 1, extraLeg: 0, spread: 11, stride: 19, stepTime: 0.36, lift: 9, neck: 21, head: 5.5, leg: 1.5, neckWidth: 4.6, tails: 2, tail: 15 },
+    vesper:  { len: 27, width: 11, height: 138, legPairs: 2, extraLeg: 0, spread: 34, stride: 40, stepTime: 1.3, lift: 20, neck: 24, head: 9, leg: 1.2, neckWidth: 3.6, tails: 3, tail: 44 },
     last:    { len: 215, width: 86, height: 200, legPairs: 4, extraLeg: 0, spread: 104, stride: 84, stepTime: 2.0, lift: 34, neck: 140, head: 27, leg: 8, neckWidth: 28, tails: 3, tail: 130 },
   },
 

@@ -51,7 +51,7 @@
         else p.grow = p.water > 0 ? Math.min(1, p.grow + dt / G.growTime) : p.grow - dt / G.witherTime;
         // Others have noticed that something good grows here.
         if (p.grow >= 0.8 && this.step_ % 5 === 0) {
-          for (const g of this.grazers) if (g.hunger > 0.3 && g.v < 14 && dist(g, p) < 34) { p.grow -= 5 * dt / G.theftTime; g.hunger = Math.max(0, g.hunger - (5 * dt / G.theftTime) * 0.5); break; }
+          for (const g of this.everyGrazer) if (g.hunger > 0.3 && g.v < 14 && dist(g, p) < 34) { p.grow -= 5 * dt / G.theftTime; g.hunger = Math.max(0, g.hunger - (5 * dt / G.theftTime) * 0.5); break; }
           for (const s of this.skitters) if (s.act !== 'gone' && s.act !== 'dash' && dist(s, p) < 20) { p.grow -= 5 * dt / (G.theftTime * 3); s.hunger = Math.max(0, s.hunger - 0.03); break; }
           if (p.grow < 0.8) p.grow = 0.1;
         }
@@ -127,7 +127,7 @@
       }
     },
     brimmerDanger(b, t) {
-      for (const s of this.stalkers) {
+      for (const s of this.everyStalker) {
         const d = dist(s, b);
         if (d < c.shutRange * (s.v > 40 ? 1.5 : 1) * this.sightNow || (s.tip === b.id && d < 260)) {
           if (t > b.shut) this.tell('clamp', b);
