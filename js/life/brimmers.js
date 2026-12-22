@@ -1,6 +1,7 @@
-// The brimmers. An open bowl for a back, and a dried lake that they have not given up on.
+// The brimmers. An open bowl for a back, and an empty lake to fill.
 // Clouds: they spread out on open ground. Rain: they fill. Then they walk, in file, to where
-// the water is not, and pour. What comes up there is all they eat.
+// the water is not, and pour. What comes up in the wet mud is all they eat, and it drowns when
+// the lake is full. So they go and find another empty one.
 (() => {
   const H = (globalThis.HUSH ||= {});
   const { TAU, clamp, lerp, smooth } = H.util;
@@ -11,7 +12,7 @@
   Object.assign(H.Sim.prototype, {
     beginBrimmers() {
       this.brimmers = []; this.garden = []; this.brimmersAt = 0;
-      const p = this.openGround(this.world.deadPond), r = this.rng;
+      this.lakeToFill(); const p = this.openGround(this.world.deadPond), r = this.rng;
       for (let i = 0; i < c.startCount; i++) this.addBrimmer(p[0] + r.range(-110, 110), p[1] + r.range(-110, 110), i === c.startCount - 1 ? 200 : r.range(900, 3200));
       for (const b of this.brimmers) { for (let i = 0; i < 60; i++) this.collide(b); b.px = b.x; b.py = b.y; }
     },
@@ -19,7 +20,7 @@
       const r = this.rng;
       const b = Object.assign(this.mover('brimmer', x, y, r.next() * TAU), {
         id: this.nextId++, age, life: Math.max(age + 1200, r.pair(c.lifespan)), build: r.range(0.92, 1.1), size: 1,
-        hunger: r.range(0.25, 0.5), health: 1, load: 0, plan: 'roam', act: 'stand', why: 'company', until: 0, goal: null, bed: 0, shut: 0,
+        hunger: r.range(0.25, 0.5), health: 1, load: 0, spotAt: 0, plan: 'roam', act: 'stand', why: 'company', until: 0, goal: null, bed: 0, shut: 0,
       });
       b.size = b.build * lerp(0.45, 1, smooth(0, c.grownAt, age));
       this.brimmers.push(b);
@@ -27,7 +28,7 @@
     },
     // Nothing overhead, a fair way from the lake: where the most sky is.
     openGround(from) {
-      const w = this.world, r = this.rng, D = w.deadPond;
+      const w = this.world, r = this.rng, D = w.ponds[this.lake] || w.deadPond;
       let best = null, bs = -1e9;
       for (let i = 0; i < 60; i++) {
         const a = r.next() * TAU, d = r.pair(c.roam), x = D.x + Math.cos(a) * d, y = D.y + Math.sin(a) * d;
@@ -44,6 +45,7 @@
       const Q = this.garden, rain = this.sky.rain;
       for (let i = Q.length - 1; i >= 0; i--) {
         const p = Q[i];
+        if (this.step_ % 50 === i % 50 && this.world.waterNear(p.x, p.y, -5)) { Q.splice(i, 1); continue; } // the lake has reached it
         p.water = clamp(p.water + (rain * dt) / G.rainTime - dt / G.dryTime, 0, 1.6);
         if (p.grow >= 1) { p.old += dt; if (p.old > G.keeps) { p.old = 0; p.grow = 0; } } // nobody came
         else p.grow = p.water > 0 ? Math.min(1, p.grow + dt / G.growTime) : p.grow - dt / G.witherTime;
@@ -68,21 +70,24 @@
       if (best && b.size > 0.7 && b.hunger < 0.8 && ripe <= this.brimmers.filter((o) => o.size <= 0.7 && o.hunger > 0.3).length) return null;
       return best;
     },
+    inReach(p, b) { return Math.hypot(p.x - b.x, p.y - b.y) < p.r * 1.3 + 50; }, // of a lake
     // Where will this water do the most good?
     pourSpot(b) {
-      const D = this.world.deadPond, r = this.rng;
+      const w = this.world, D = w.ponds[this.lake], r = this.rng; b.spotAt = this.now;
       // One of theirs lies on the way. It is given water too.
       const lost = this.bodies.find((o) => o.kind === 'brimmer' && !o.watered && dist(o, b) < c.griefRange);
       if (lost) { lost.watered = true; b.bed = this.plant(lost.x, lost.y, true).id; b.goal = [lost.x, lost.y]; return; }
       const taken = (id) => this.brimmers.some((o) => o !== b && o.plan === 'carry' && o.bed === id);
       let best = null, bs = 1e9;
-      for (const p of this.garden) if (!p.grave && p.grow < 1 && p.water < 0.4 && !taken(p.id)) { const s = p.water - p.grow; if (s < bs) { bs = s; best = p; } }
+      for (const p of this.garden) if (!p.grave && p.grow < 1 && p.water < 0.4 && Math.hypot(p.x - D.x, p.y - D.y) < D.r * 1.2 && !taken(p.id)) { const s = p.water - p.grow; if (s < bs) { bs = s; best = p; } }
       if (!best && this.garden.length < G.most) for (let i = 0; i < 40; i++) {
-        const a = r.next() * TAU, d = Math.sqrt(r.next()) * D.r * 0.72, x = D.x + Math.cos(a) * d, y = D.y + Math.sin(a) * d;
+        const a = r.next() * TAU, R = w.pondRadius(D, a), in0 = w.shore(D, a) + 26, d = lerp(in0, R * 0.96, Math.pow(r.next(), 0.3)), x = D.x + Math.cos(a) * d, y = D.y + Math.sin(a) * d;
+        if (in0 > R * 0.96) continue;
         if (!this.garden.some((p) => Math.hypot(p.x - x, p.y - y) < G.spacing)) { best = this.plant(x, y); break; }
       }
-      if (!best) for (const p of this.garden) if (!p.grave && (!best || p.water < best.water)) best = p;
-      best ||= this.plant(D.x, D.y);
+      if (!best) { // no mud left: straight in, from the edge
+        const a = Math.atan2(b.y - D.y, b.x - D.x) + r.range(-0.4, 0.4), d = w.shore(D, a) + 8; b.bed = -1; b.goal = [D.x + Math.cos(a) * d, D.y + Math.sin(a) * d]; return;
+      }
       b.bed = best.id; b.goal = [best.x, best.y];
     },
     plant(x, y, grave = false) {
@@ -96,8 +101,9 @@
       this.updateGarden(dt);
       if (S.length < 2) { // word gets round that there is a dry lake here
         if (!this.brimmersAt) this.brimmersAt = t + c.arriveAfter;
-        else if (t > this.brimmersAt) { this.brimmersAt = 0; const p = this.farPlace(this.world.deadPond, 1100); for (let i = 0; i < 3; i++) this.addBrimmer(p.x + i * 40, p.y, r.range(900, 1800)); }
+        else if (t > this.brimmersAt) { this.brimmersAt = 0; const p = this.farPlace(this.world.ponds[this.lake] || this.world.deadPond, 1100); for (let i = 0; i < 3; i++) this.addBrimmer(p.x + i * 40, p.y, r.range(900, 1800)); }
       } else this.brimmersAt = 0;
+      if (S.length && this.step_ % 20 === 0) this.lakeToFill();
       const file = S.filter((b) => b.plan === 'carry');
       for (let i = S.length - 1; i >= 0; i--) {
         const b = S[i];
@@ -135,14 +141,15 @@
       const ripe = b.hunger > 0.3 && b.load < 0.2 ? (b.plan === 'eat' && this.garden.find((p) => p.id === b.bed && p.grow >= 1)) || this.ripeFor(b) : null;
       if (ripe && (!coming || b.hunger > 0.7)) { plan('eat', 'hunger'); b.bed = ripe.id; b.goal = [ripe.x, ripe.y]; return; }
       if (coming && b.load < 0.97) return plan('catch', 'rain');
-      if (b.load > 0.2) return plan('carry', 'garden');
+      if (b.load > 0.2) return plan(this.lake >= 0 ? 'carry' : 'roam', 'garden');
       if (this.light < C.time.nightLight) return plan('rest', 'rest');
       if (b.hunger > 0.42 && this.garden.some((p) => !p.grave && p.water > 0)) return plan('tend', 'garden');
       plan('roam', 'rain'); // they stand about, but it is the sky they are watching
     },
     brimmerDo(b, dt, t, r, file) {
-      const w = this.world, D = w.deadPond, sp = c.speed * (0.65 + 0.35 * b.size) * (1 - 0.3 * b.load);
+      const w = this.world, D = w.ponds[this.lake] || w.deadPond, sp = c.speed * (0.65 + 0.35 * b.size) * (1 - 0.3 * b.load);
       const go = (x, y, stop, k = 1) => { const there = this.go(b, x, y, sp * k, dt, stop); b.act = there ? 'stand' : 'walk'; return there; };
+      if (b.plan !== 'catch' && b.act !== 'pour' && this.court(b, dt)) return;
       if (b.plan === 'catch') {
         if (!b.goal) { // a little apart, so that each has its own piece of sky
           let bs = -1e9;
@@ -157,6 +164,7 @@
         if (b.act === 'catch' || t > b.until) { this.halt(b, dt); b.act = 'catch'; } else if (go(b.goal[0], b.goal[1], 18, 1.2)) b.act = 'catch';
       } else if (b.plan === 'carry') {
         if (b.act === 'pour') return this.pour(b, dt);
+        if (this.lake < 0) { b.plan = 'roam'; b.goal = null; b.bed = 0; b.until = 0; this.halt(b, dt); b.act = 'stand'; return; } // every lake has enough
         const i = file.indexOf(b), ahead = file[i - 1], out = Math.hypot(b.x - D.x, b.y - D.y) > D.r + 230;
         if (out && ahead && !b.bed && ahead.plan === 'carry' && !ahead.bed && dist(b, ahead) < 700) { // in the footsteps of the one in front
           const d = dist(b, ahead);
@@ -168,8 +176,13 @@
           if (lag > 210 && lag < 700) { this.halt(b, dt); b.act = 'watch'; return; }
           go(D.x, D.y, 60); return;
         }
-        if (!b.bed || !this.garden.some((p) => p.id === b.bed)) this.pourSpot(b);
-        if (Math.hypot(b.goal[0] - b.x, b.goal[1] - b.y) < 46 || go(b.goal[0], b.goal[1], 40)) { b.act = 'pour'; this.tell('pour', b); }
+        if (out && b.bed && t - b.spotAt > 90) b.bed = 0;
+        if (!b.bed || (b.bed > 0 && !this.garden.some((p) => p.id === b.bed))) this.pourSpot(b);
+        const bed = b.bed > 0 && this.garden.find((p) => p.id === b.bed), late = t - b.spotAt > 45;
+        // They have moved on to another lake since, or cannot get through: choose again. Never waste it on dry ground.
+        if (!(bed && bed.grave) && (Math.hypot(b.goal[0] - D.x, b.goal[1] - D.y) > D.r * 1.3 + 40 || (late && !this.inReach(D, b)))) { b.bed = 0; if (out) return; this.pourSpot(b); }
+        const stuck = t - b.spotAt > 45 && this.inReach(D, b); // the water came up in between
+        if (stuck || Math.hypot(b.goal[0] - b.x, b.goal[1] - b.y) < 46 || go(b.goal[0], b.goal[1], 40)) { b.act = 'pour'; this.tell('pour', b); }
       } else if (b.plan === 'eat') {
         const p = this.garden.find((q) => q.id === b.bed);
         if (!p || p.grow < 1) { b.plan = 'tend'; b.goal = null; b.until = 0; return; }
@@ -179,10 +192,9 @@
         else if (t > b.until) {
           b.until = 0; p.grow = 0.05; p.old = 0; b.hunger = Math.max(0, b.hunger - c.meal); b.plan = 'tend'; b.goal = null;
           this.tell('ate', b);
-          if (b.hunger < 0.35 && b.age > c.grownAt && this.brimmers.length < c.maxCount && r.next() < c.birthChance) { const k = this.addBrimmer(b.x - 24, b.y + 14, 0); k.hunger = 0.2; this.tell('birth', k); }
         }
       } else if (b.plan === 'tend') { // it stands at the rim and looks at the mud
-        if (!b.goal) { const a = Math.atan2(b.y - D.y, b.x - D.x) + r.range(-0.7, 0.7), d = D.r * r.range(0.75, 1.05); b.goal = [D.x + Math.cos(a) * d, D.y + Math.sin(a) * d]; b.until = t + r.range(25, 60); }
+        if (!b.goal) { const a = Math.atan2(b.y - D.y, b.x - D.x) + r.range(-0.7, 0.7), d = Math.max(w.shore(D, a) + 34, D.r * r.range(0.8, 1.08)); b.goal = [D.x + Math.cos(a) * d, D.y + Math.sin(a) * d]; b.until = t + r.range(25, 60); }
         if (go(b.goal[0], b.goal[1], 26)) { b.act = 'tend'; this.face(b, D.x, D.y, dt, 0.6); }
         if (t > b.until) b.goal = null;
       } else {
@@ -198,9 +210,12 @@
     },
     pour(b, dt) {
       const p = this.garden.find((q) => q.id === b.bed), k = Math.min(b.load, dt / c.pourTime);
-      this.halt(b, dt * 2); if (p) { this.face(b, p.x, p.y, dt, 1.4); p.water = Math.min(1.6, p.water + k); }
+      const w = this.world, i = w.ponds.findIndex((q) => this.inReach(q, b));
+      this.halt(b, dt * 2); this.face(b, p ? p.x : b.goal[0], p ? p.y : b.goal[1], dt, 1.4);
+      if (p) p.water = Math.min(1.6, p.water + k);
+      if (i >= 0) this.fillLake(i, k); // through the mud and down to the middle
       b.load -= k;
-      if (b.load <= 0 || !p) { b.load = Math.max(0, b.load < 0.05 ? 0 : b.load); b.act = 'stand'; b.bed = 0; b.goal = null; b.plan = 'tend'; b.until = 0; }
+      if (b.load <= 0) { b.load = Math.max(0, b.load < 0.05 ? 0 : b.load); b.act = 'stand'; b.bed = 0; b.goal = null; b.plan = 'tend'; b.until = 0; }
     },
     endBrimmer(b, killed = false) {
       const i = this.brimmers.indexOf(b); if (i < 0) return;

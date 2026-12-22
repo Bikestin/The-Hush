@@ -181,6 +181,15 @@
     shape(g, ring(21.5, 17.8, 12, k, 0.05), { fill: I.bowl, line: 2 }, r);
     for (const p of [[[-19, -5], [-8, -2], [-3, 6], [8, 8]], [[-3, 6], [-6, 15], [-3, 25]]]) brush(g, p, 2.2, 0.8, I.line, r);
   });
+  // What is left when they have finished
+  const bones = () => sprite(150, 110, 4, (g) => {
+    const r = new Rng(77), line = (p, w) => { brush(g, p, w + 2.6, w + 1.6, I.line, r); }, pale = (p, w) => brush(g, p, w, w * 0.7, I.bone, r), all = [];
+    all.push([[[-30, 1], [-10, 0], [12, 0], [27, 2], [40, 12]], 3.6]);
+    for (let i = 0; i < 7; i++) for (const e of [-1, 1]) { const x = 15 - i * 5.6, l = 12.5 - Math.abs(i - 2.5) * 1.3; all.push([[[x, 0], [x - 2, e * l * 0.7], [x - 6, e * l]], 1.7]); }
+    for (const [x, e, u] of [[17, 1, 6], [15, -1, -4], [-18, 1, -7], [-20, -1, 5]]) all.push([[[x, e * 5], [x + u, e * 20], [x + u - 8, e * 31]], 2.3]);
+    for (const [p, w] of all) line(p, w); for (const [p, w] of all) pale(p, w);
+    g.save(); g.translate(48, 19); g.rotate(0.9); shape(g, shake(outline(20, [3, 5, 5, 3.6, 2]), 0.3, r), { fill: I.bone, shade: I.boneShade, shadeAt: [0, -2], line: 1.6 }, r); for (const e of [-1, 1]) dot(g, -1, e * 2.6, 1.7, I.line); g.restore();
+  });
   const damp = () => sprite(96, 96, 2, (g) => { const k = new Rng(44); g.fillStyle = 'rgba(8,7,13,.62)'; g.beginPath(); closed(g, ring(38, 33, 13, k, 0.12)); g.fill(); g.fillStyle = 'rgba(95,138,153,.62)'; g.beginPath(); closed(g, ring(25, 20, 11, k, 0.12)); g.fill(); g.strokeStyle = 'rgba(147,165,179,.75)'; g.lineWidth = 1.5; g.setLineDash([13, 6]); g.stroke(); });
   const cloud = () => sprite(256, 256, 0.5, (g) => { const k = new Rng(6); for (let i = 0; i < 9; i++) { const x = k.range(-60, 60), y = k.range(-40, 40), R = k.range(45, 66), q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, 'rgba(6,6,16,.34)'); q.addColorStop(1, 'rgba(6,6,16,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); } });
 
@@ -325,7 +334,7 @@
     skitter: [0, 1].map(skitterArt), folded: folded(),
     dead: { grazer: dead('grazer'), stalker: dead('stalker'), brimmer: deadBowl() },
     brimmer: { body: brimmerBody(B.brimmer), heads: [0, 1, 2].map(brimmerHead), water: brimWater() },
-    roots: Array.from({ length: 4 }, (_, i) => [0, 1, 2, 3].map((s) => [wellroot(i + 1, s, 0), wellroot(i + 1, s, 1)])), damp: damp(), cloud: cloud(),
+    roots: Array.from({ length: 4 }, (_, i) => [0, 1, 2, 3].map((s) => [wellroot(i + 1, s, 0), wellroot(i + 1, s, 1)])), damp: damp(), cloud: cloud(), bones: bones(),
     plants: Array.from({ length: 8 }, (_, i) => [plant(i + 1, false, 0), plant(i + 1, false, 1)]),
     blooms: Array.from({ length: 8 }, (_, i) => [plant(i + 60, true, 0), plant(i + 60, true, 1)]),
     trees: Array.from({ length: 6 }, (_, i) => tree(i + 1)),

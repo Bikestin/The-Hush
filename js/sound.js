@@ -130,6 +130,8 @@
       else if (e.type === 'pulse') this.beat(w);
       else if (e.type === 'thunder') this.thunder();
       else if (e.type === 'pour') this.trickle(w);
+      else if (e.type === 'court') { this.duet(w, e.kind); }
+      else if (e.type === 'filled') this.trickle({ near: Math.max(0.35, w.near), pan: w.pan });
       else if (e.type === 'ate') this.crunch(w);
       else if (e.type === 'clamp') this.thud({ near: w.near * 0.5, pan: w.pan });
     }
@@ -224,11 +226,20 @@
       this.burst(t, 6, S.pour * w.near * 0.7, 1300, 1.1, w, 0.4);
       for (let i = 0; i < 26; i++) { const hz = rnd(520, 1150); this.voice(t, 0.09, S.pour * 0.5 * w.near * (1 - i / 34), [[0, hz], [1, hz * 1.7]], [[0.2, 1], [1, 0]], [['sine', 1, 0.9]], [3000, 3000], w, 0.5, 0.8); t += rnd(0.08, 0.36); }
     }
+    // Two voices that end on the same note
+    duet(w, kind) {
+      if (w.near < 0.12) return; const hz = kind === 'stalker' ? 215 : kind === 'brimmer' ? 262 : 330;
+      [[0, 1, 1.26], [1.1, 1.5, 1.26], [2.6, 1, 1.5], [3.3, 1.26, 1.5]].forEach(([d, a, b], i) => this.voice(this.soon + d, 1.7, S.murmur * w.near * 1.1, [[0, hz * a], [0.5, hz * (a + b) / 2], [1, hz * b]], [[0.3, 1], [0.7, 0.7], [1, 0]], [['sine', 1, 0.8], ['triangle', 2, 0.14, 5]], [700, 1300], { near: w.near, pan: w.pan + (i % 2 ? 0.15 : -0.15) }, 1, 0.6, [5, 0.012]));
+    }
+    // Something giving way, and then teeth
+    tear(w) { const t = this.soon; for (let i = 0; i < 5; i++) this.burst(t + i * 0.06 + rnd(0, 0.03), 0.1, S.tear * w.near * (0.6 + i * 0.14), rnd(700, 1500), 1.4, w, 0.25); }
+    chewing(w) { for (let i = 0; i < 3; i++) this.burst(this.soon + i * 0.42, 0.07, S.tear * w.near * 0.8, rnd(420, 760), 1.6, w, 0.15); }
     crunch(w) { if (w.near < 0.15) return; let t = this.soon; for (let i = 0; i < 4; i++) { this.burst(t, 0.09, S.pour * w.near * 2.4, rnd(800, 1500), 1.6, w, 0.3); t += rnd(0.24, 0.4); } }
 
     // A foot coming down.
     foot(x, y, size, kind, cam) {
       if (!this.ready) return;
+      if (kind === 'tear' || kind === 'chew') { const w = this.where({ x, y }, cam); if (w.near > 0.2) kind === 'tear' ? this.tear(w) : this.chewing(w); return; }
       const w = this.where({ x, y }, cam), big = kind === 'last', v = S.step * (big ? 6 : size) * w.near ** 2;
       if (v < 0.004) return;
       const now = this.ctx.currentTime; if (!big && now - (this.last.foot ?? -9) < 0.05) return; this.last.foot = now;

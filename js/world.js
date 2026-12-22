@@ -29,7 +29,7 @@
       this.makeLandmarks(rng);
       this.makeTrees(rng);
       this.makePlants(rng);
-      this.setTime(0);
+      this.setLevels(this.ponds.map((p) => clamp(p.base + p.amp * Math.sin(p.phase), 0, 1)));
     }
 
     // Slow things are worked out once, on a grid, and read back smoothly.
@@ -44,7 +44,7 @@
     }
 
     makeNav() {
-      const n = (this.navN = Math.ceil(this.size / C.world.navCell)), N = n * n, F = (this.fixedNav = new Uint8Array(N)), wet = new Uint8Array(N);
+      const n = (this.navN = Math.ceil(this.size / C.world.navCell)), N = n * n, F = (this.fixedNav = new Uint8Array(N)), wet = new Uint8Array(N); // any of them may be full one day
       this.nav = new Uint8Array(N);
       this.eachCell((i, x, y) => {
         const m = C.world.margin, s = this.size;
@@ -54,7 +54,7 @@
         if ((near && near.d < near.r + 42) || this.rockNear(x, y, 34)) f |= HULL;
         if (this.forestAt(x, y) > C.world.forestSolid) f |= FOREST;
         F[i] = f;
-        if (this.ponds.some((p) => p !== this.deadPond && Math.hypot(p.x - x, p.y - y) < p.r * 1.3)) wet[i] = 1;
+        if (this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.3)) wet[i] = 1;
       });
       // The largest piece of open ground is the world. Whatever cannot be walked to from it is closed off.
       const reach = (shut) => {
@@ -260,7 +260,7 @@
       return p.r * (1 + p.w[0] * Math.sin(2 * a + p.p[0]) + p.w[1] * Math.sin(3 * a + p.p[1]) + p.w[2] * Math.sin(5 * a + p.p[2]));
     }
     // Current water's edge in this direction; 0 when dry.
-    shore(p, a) { return p.level < 0.1 ? 0 : this.pondRadius(p, a) * Math.sqrt(p.level); }
+    shore(p, a) { return p.level < 0.012 ? 0 : this.pondRadius(p, a) * Math.sqrt(p.level); }
 
     waterNear(x, y, margin = 0) {
       for (const p of this.ponds) {
@@ -274,9 +274,8 @@
       return null;
     }
 
-    // Water levels depend on time, and a little on rain.
-    setTime(t, rain = 0) {
-      for (const p of this.ponds) p.level = clamp(p.base + p.amp * Math.sin((TAU * t) / p.period + p.phase) + (p === this.deadPond ? 0 : rain), 0, 1);
+    setLevels(list) {
+      this.ponds.forEach((p, i) => { p.level = list[i]; });
       this.eachCell((i, x, y) => {
         this.nav[i] = this.fixedNav[i] | (this.waterNear(x, y, 12) ? WATER : 0);
       });

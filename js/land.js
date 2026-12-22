@@ -130,7 +130,7 @@
       g.closePath();
     }
     pond(g, p, scale) {
-      const k = p.level < 0.1 ? 0 : Math.sqrt(p.level), lw = Math.max(1, 0.5 / scale), r = new Rng(Math.round(p.x));
+      const k = p.level < 0.012 ? 0 : Math.sqrt(p.level), lw = Math.max(1, 0.5 / scale), r = new Rng(Math.round(p.x));
       this.round(g, p, 1.07, 2, 1); g.fillStyle = I.ground[0]; g.fill(); g.fillStyle = 'rgba(12,10,18,.3)'; g.fill(); g.strokeStyle = 'rgba(12,10,18,.8)'; g.lineWidth = 3 * lw; g.stroke();
       // A line for every place the water used to reach
       for (let i = 1; i < 6; i++) { const q = 1.02 - i * 0.15; if (q < k) break; this.round(g, p, q, 3, i); g.strokeStyle = `rgba(147,150,170,${0.4 - i * 0.05})`; g.lineWidth = 1.6 * lw; g.setLineDash([26, 9 + i * 5]); g.stroke(); g.setLineDash([]); }
@@ -238,6 +238,11 @@
       }
       for (const t of show) this.lay(g, t, Math.min(1, (this.clock - t.shown) / 0.35));
       if (this.tiles.size > this.room) { let old = null; for (const t of this.tiles.values()) if (!old || t.used < old.used) old = t; this.tiles.delete(old.key); old.c.width = old.c.height = 0; }
+      // A lake has risen or sunk enough to see: that piece is due now.
+      for (const p of this.world.ponds) if (Math.abs(p.level - (p.drawn ?? p.level)) > 0.012 || p.drawn === undefined) {
+        if (p.drawn !== undefined) for (const t of this.tiles.values()) if (t.x0 < p.x + p.r * 1.3 && t.y0 < p.y + p.r * 1.3 && t.x0 + t.span > p.x - p.r * 1.3 && t.y0 + t.span > p.y - p.r * 1.3) t.born = -99;
+        p.drawn = p.level;
+      }
       // Repaint the oldest piece, one at a time, when nothing else needs doing.
       if (!miss.length && this.rest < 0 && show.length) {
         this.rest = 0.4;

@@ -12,6 +12,7 @@
     fold: [0.96, 0.03, 0.3], raise: [0, 1.6, 0.6], call: [-0.04, 1.75, 0.5], listen: [0, 1.4, 0.72], graze: [0.12, 0.12, 1.05], done: [0, 1.0, 0.95],
     flee: [0, 1.0, 1.15], charge: [0.02, 0.6, 1.25], watch: [0, 1.5, 0.72], creep: [0.42, 0.8, 1.15], freeze: [0.55, 0.75, 1.1],
     clamp: [0.8, 0.1, 0.15], catch: [0.3, 1.5, 0.75], pour: [0.34, 0.1, 1.0], tend: [0.12, 0.35, 1.05],
+    court: [0, 1.3, 0.95], feast: [0.3, 0.7, 0.8], gulp: [0.12, 2.6, 0.5],
     chase: [0.06, 0.9, 1.3], bite: [0.2, 0.5, 1.4], pant: [0.3, 0.7, 0.95],
   };
 
@@ -58,6 +59,18 @@
       const wander = c.act === 'look' || c.act === 'eat' || c.act === 'drink' ? 0 : Math.sin(time * 0.23 + this.id * 2.1) * Math.sin(time * 0.11 + this.id) * (c.act === 'walk' ? 0.35 : 0.7);
       this.yaw += (wander + clamp(angDiff(a, this.lastA ?? a) / Math.max(dt, 0.01), -0.8, 0.8) * 0.6 - this.yaw) * ease(1.3 * heavy, dt);
       this.lastA = a;
+      // A meal, over and over: lunge, bite and shake, tear it loose, chew.
+      this.bite = 0; this.chew = false;
+      let quick = 1;
+      if (c.act === 'feast') {
+        const was = this.meal || 0, u = (this.meal = (time * 0.36 + this.id * 0.31) % 1), k = ease(13, dt), aim = (h, r, w) => { this.headH += (h - this.headH) * k; this.reach += (r - this.reach) * k; this.yaw += (w - this.yaw) * k; };
+        quick = 3;
+        if (u < 0.12) aim(0.1, 1.75, 0);
+        else if (u < 0.34) { aim(0.14, 1.6, Math.sin(time * 27) * 0.42); this.bite = 0.01; }
+        else if (u < 0.56) { const q = (u - 0.34) / 0.22; aim(0.5 + q * 1.1, 1.45 - q * 1.15, Math.sin(time * 9) * 0.22); this.bite = q; }
+        else { aim(1.25 + 0.16 * Math.sin(time * 15), 0.55, Math.sin(time * 1.7 + this.id) * 0.3); this.chew = true; }
+        this.tore = was < 0.34 && u >= 0.34 || was < 0.56 && u >= 0.56;
+      } else this.tore = false;
 
       // Feet
       const speed = Math.hypot(this.vx, this.vy), stepTime = s.stepTime * clamp(1.25 - speed / 72, 0.42, 1.2) * Math.sqrt(size);
@@ -107,7 +120,7 @@
       const ha = a + this.yaw, nk = s.neck * size * this.reach;
       const hx = front.x + Math.cos(ha) * nk, hy = front.y + Math.sin(ha) * nk, hz = Math.max(s.head * 0.5 * size, s.height * size * this.headH * (1 - this.crouch * 0.6));
       if (!this.head || jump) this.head = { x: hx, y: hy, z: hz };
-      const k = ease(5 * heavy, dt);
+      const k = ease(5 * heavy * quick, dt);
       this.head.x += (hx - this.head.x) * k; this.head.y += (hy - this.head.y) * k; this.head.z += (hz - this.head.z) * k;
 
       // Thin things that hang behind.

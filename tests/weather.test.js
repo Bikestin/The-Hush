@@ -4,12 +4,12 @@ const assert = require('node:assert');
 const H = require('./load.js');
 const run = (s, seconds, each) => { for (let i = 0; i < seconds * 10; i++) { s.step(); each && each(s); s.events.length = 0; } return s; };
 
-test('rain is carried to the dried lake, and becomes food', () => {
+test('rain is carried to an empty lake, and becomes food', () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) {
-    const s = new H.Sim(seed), D = s.world.deadPond, order = [], pours = [];
-    run(s, 1100, () => { for (const e of s.events) { if (['rain', 'pour', 'ate'].includes(e.type) && !order.includes(e.type)) order.push(e.type); if (e.type === 'pour') pours.push(Math.hypot(e.x - D.x, e.y - D.y) < D.r + 60); } });
+    const s = new H.Sim(seed), order = [], pours = [];
+    run(s, 1100, () => { for (const e of s.events) { if (['rain', 'pour', 'ate'].includes(e.type) && !order.includes(e.type)) order.push(e.type); if (e.type === 'pour') pours.push(s.world.ponds.some((D) => s.inReach(D, e)) || s.garden.some((p) => p.grave && Math.hypot(p.x - e.x, p.y - e.y) < 60)); } });
     assert.deepEqual(order, ['rain', 'pour', 'ate'], `seed ${seed}`);
-    assert.ok(pours.filter(Boolean).length > pours.length * 0.8, `seed ${seed}: they pour in the lake`);
+    assert.ok(pours.filter(Boolean).length > pours.length * 0.95, `seed ${seed}: they pour in a lake, or on their dead`);
   }
 });
 

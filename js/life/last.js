@@ -58,7 +58,7 @@
         L.act = L.why === 'thirst' ? 'drink' : L.why === 'hunger' ? 'graze' : 'listen';
         if (L.why === 'hunger') { // it takes a little from everything in reach
           if (this.step_ % 10 === 0) w.eachPlantNear(L.x, L.y, c.reach, (k) => { if (this.growth[k] > 0.3) { this.growth[k] -= 0.02; L.hunger = Math.max(0, L.hunger - 0.0016); } });
-        } else if (L.why === 'thirst' && w.waterNear(L.x, L.y, 260)) L.thirst = Math.max(0, L.thirst - dt / 24);
+        } else if (L.why === 'thirst' && w.waterNear(L.x, L.y, 260)) { L.thirst = Math.max(0, L.thirst - dt / 24); this.drain(w.ponds.indexOf(w.waterNear(L.x, L.y, 260).p), dt / 1200); }
         if (t > L.pause) { L.pause = 0; L.goal = null; }
       }
     },

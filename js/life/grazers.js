@@ -34,7 +34,11 @@
       if (this.step_ % 20 === 0) w.ponds.forEach((p, i) => {
         if (Math.hypot(p.x - cx, p.y - cy) < p.r + c.sight) h.memory[i] = p.level;
         else h.memory[i] = Math.min(0.85, h.memory[i] + (20 * dt) / 2600); // and hope fills in the rest
+        // Water can be smelled from downwind.
+        if (p.level > 0.35 && Math.hypot(p.x - cx, p.y - cy) < 1500 && Math.cos(angDiff(Math.atan2(cy - p.y, cx - p.x), this.wind)) > 0.3) h.memory[i] = Math.max(h.memory[i], p.level * 0.85);
       });
+      // And they have noticed what follows a line of full bowls.
+      if (this.step_ % 20 === 0 && this.lake >= 0 && w.ponds[this.lake].level > 0.2 && this.brimmers.some((b) => Math.hypot(b.x - cx, b.y - cy) < 620)) h.memory[this.lake] = Math.max(h.memory[this.lake], w.ponds[this.lake].level);
 
       const night = this.light < C.time.nightLight;
       if (night && h.mode !== 'sleep' && thirst < 0.72 && h.mode !== 'drink') {
@@ -71,7 +75,7 @@
       } else if (h.mode === 'roam') {
         if (walkTo(h.goal, 40)) { h.mode = 'graze'; h.until = 0; h.goal = null; }
       } else if (h.mode === 'water') {
-        const p = w.ponds[h.pond], a = Math.atan2(cy - p.y, cx - p.x), dry = p.level < 0.1;
+        const p = w.ponds[h.pond], a = Math.atan2(cy - p.y, cx - p.x), dry = p.level < 0.05;
         const e = dry ? 25 : w.shore(p, a) + 46;
         if (walkTo([p.x + Math.cos(a) * e, p.y + Math.sin(a) * e], 60) && trailing < 260) {
           h.mode = dry ? 'dry' : 'drink'; h.until = t + (dry ? c.dryWait : 75); h.memory[h.pond] = p.level;
@@ -315,7 +319,7 @@
         const a = base + (((index % 2 ? 1 : -1) * Math.ceil(index / 2) * 50) / p.r), e = w.shore(p, a) + 15 + 14 * g.size;
         if (this.go(g, p.x + Math.cos(a) * e, p.y + Math.sin(a) * e, sp, dt, 12)) {
           this.face(g, p.x, p.y, dt);
-          if (g.v < 1 && w.waterNear(g.x, g.y, 90)) { g.act = 'drink'; g.thirst = Math.max(0, g.thirst - dt / c.drinkTime); if (!g.thirst) { g.act = 'done'; g.until = t + 20; } } else g.act = 'stand';
+          if (g.v < 1 && w.waterNear(g.x, g.y, 90)) { g.act = 'drink'; g.thirst = Math.max(0, g.thirst - dt / c.drinkTime); this.drain(h.pond, (C.water.sip * dt) / c.drinkTime); if (!g.thirst) { g.act = 'done'; g.until = t + 20; } } else g.act = 'stand';
         } else g.act = 'walk';
         return;
       }
@@ -326,6 +330,8 @@
         else g.act = 'walk';
         return;
       }
+
+      if (this.court(g, dt)) { g.plant = -1; return; }
 
       // Eating is a private matter, as long as the others are near.
       if (g.act === 'eat') {

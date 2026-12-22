@@ -13,7 +13,7 @@
     skitter: HULL | WATER | EDGE,
     brimmer: HULL | WATER | FOREST | EDGE, // no sky in there
   };
-  const SAVE_VERSION = 4;
+  const SAVE_VERSION = 5;
 
   class Sim {
     constructor(seed, saved) {
@@ -23,7 +23,9 @@
       if (saved) this.restore(saved);
       else this.begin(seed);
       if (!this.sky) this.beginWeather(); // a world from before there was any
+      if (!this.water || !Array.isArray(this.pooled)) this.beginWater();
       if (!this.brimmers) this.beginBrimmers();
+      if (!this.love) this.beginYoung();
       this.refreshWater();
     }
 
@@ -42,7 +44,7 @@
       this.leftPlaces = [];
       const wn = (this.wearN = Math.ceil(w.size / C.world.wearCell));
       this.wear = new Float32Array(wn * wn);
-      w.setTime(0);
+      this.beginWater();
 
       // The herd starts on good ground, not far from the dead thing.
       let spot = null, best = -1e9;
@@ -80,6 +82,7 @@
       this.beginPack(spot);
       this.beginWeather();
       this.beginBrimmers();
+      this.beginYoung();
       this.pulse = { next: C.pulse.first, start: -1e9 };
       this.hush = { next: C.hush.first, end: -1e9 };
       for (const c of this.creatures()) for (let i = 0; i < 60; i++) this.collide(c); // nobody begins inside a stone
@@ -164,13 +167,11 @@
     // Which way the air moves. It carries smells, and everyone here knows it.
     get wind() { return this.world.windDir + Math.sin(this.now / 410) * 1.3 + this.sky.gust * 0.5 * Math.sin(this.now / 23); }
 
-    refreshWater() { this.world.setTime(Math.floor(this.step_ / 200) * 200 * C.time.step, this.pooled); }
-
     step() {
       const dt = C.time.step;
       this.step_++;
       this.updateWeather(dt);
-      if (this.step_ % 200 === 0) { this.pooled = this.sky.wet * C.weather.pondRise; this.refreshWater(); }
+      this.updateWater(dt);
       const was = (c) => { c.px = c.x; c.py = c.y; c.pa = c.a; };
       this.grazers.forEach(was); this.stalkers.forEach(was); this.skitters.forEach(was); this.brimmers.forEach(was); was(this.mimic); was(this.last); was(this.herd.guide);
       this.omens();
@@ -180,6 +181,7 @@
       this.updateSmall(dt);
       this.updatePack(dt);
       this.updateBrimmers(dt);
+      this.updateYoung();
       this.updateMimic(dt);
       this.updateLast(dt);
       this.spread();
@@ -249,7 +251,7 @@
         c.x += (c.x - h.x) * k; c.y += (c.y - h.y) * k;
       }
       const o = w.rockNear(c.x, c.y, big * 0.8);
-      if (o) { const dx = c.x - o.x, dy = c.y - o.y, d = Math.hypot(dx, dy) || 1, k = ((o.r + big * 0.8 - d) * 0.3) / d; c.x += dx * k; c.y += dy * k; }
+      if (o) { const dx = c.x - o.x, dy = c.y - o.y, d = Math.hypot(dx, dy) || 1, k = ((o.r + big * 0.8 - d) * 0.5) / d; c.x += dx * k; c.y += dy * k; }
       const e = w.edge(c.x, c.y);
       if (e < 80) { // back from the brink
         const gx = w.edge(c.x + 40, c.y) - w.edge(c.x - 40, c.y), gy = w.edge(c.x, c.y + 40) - w.edge(c.x, c.y - 40), l = Math.hypot(gx, gy) || 1, k = Math.min(9, (80 - e) * 0.2) / l;
@@ -316,28 +318,15 @@
         }
       }
       if (this.step_ % 600 === 0) { const k = 1 - 60 * C.wear.fade * (1 + 5 * this.sky.rain); for (let i = 0; i < this.wear.length; i++) this.wear[i] *= k; }
-      // New life, if there is room for it.
-      if (s === 5 && this.light > 0.4 && (this.herd.mode === 'graze' || this.herd.mode === 'roam') && this.grazers.length < C.grazer.maxCount) {
-        for (const g of this.grazers) {
-          if (g.age < C.grazer.grownAt || g.hunger > 0.6 || g.thirst > 0.7) continue;
-          // Few are born into a full land, more into an empty one.
-          if (r.next() < C.grazer.birthPerSecond * slow * (1.7 - this.grazers.length / C.grazer.maxCount) * g.health) {
-            const b = this.addGrazer(g.x - Math.cos(g.a) * 24, g.y - Math.sin(g.a) * 24, 0);
-            b.mother = g.id; b.a = b.pa = g.a; b.hunger = 0.2; b.thirst = 0.2;
-            this.tell('birth', b);
-            break;
-          }
-        }
-      }
     }
 
     // ---- keeping it -----------------------------------------------------------------------------
     save() {
       const bytes = (a, k) => { let s = ''; for (const v of a) s += String.fromCharCode(Math.round(clamp(v, 0, 1) * k)); return btoa(s); };
-      const { step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush, sky, pooled, brimmers, brimmersAt, garden } = this;
+      const { step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush, sky, pooled, water, lake, love, brimmers, brimmersAt, garden } = this;
       return JSON.stringify({
         version: SAVE_VERSION, seed: this.world.seed, rng: this.rng.s,
-        step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush, sky, pooled, brimmers, brimmersAt, garden,
+        step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush, sky, pooled, water, lake, love, brimmers, brimmersAt, garden,
         growth: this.growth, wear: bytes(this.wear, 255),
       }, (k, v) => (k === 'growth' ? v.map((x) => Math.round(x * 1e4) / 1e4) : v));
     }
@@ -345,14 +334,15 @@
       const { version, seed, rng, growth, wear, ...rest } = d;
       Object.assign(this, rest);
       this.rng = new Rng(rng);
-      this.growth = growth;
+      // An older world may have had a few more plants, where any lake can now stand.
+      this.growth = growth.length === this.world.plants.length ? growth : this.world.plants.map((p) => p.start);
       this.wearN = Math.ceil(this.world.size / C.world.wearCell);
       this.wear = Float32Array.from(atob(wear), (c) => c.charCodeAt(0) / 255);
     }
     static load(text) {
       try {
         const d = JSON.parse(text);
-        return d && (d.version === SAVE_VERSION || d.version === 3) ? new Sim(d.seed, d) : null;
+        return d && (d.version >= 3 && d.version <= SAVE_VERSION) ? new Sim(d.seed, d) : null;
       } catch { return null; }
     }
   }

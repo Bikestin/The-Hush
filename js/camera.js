@@ -70,7 +70,7 @@
       add(was?.kind === 'land' ? 0 : K.weight.land, { kind: 'land' });
       add(was?.kind === 'dead' ? 0 : K.weight.dead, this.deadShot());
       if (was?.kind !== 'empty') {
-        const places = [...s.bodies.map((b) => [b.x, b.y]), ...s.leftPlaces.slice(-3), [s.world.deadPond.x, s.world.deadPond.y], ...s.world.landmarks.map((l) => [l.x, l.y])];
+        const places = [...s.bodies.map((b) => [b.x, b.y]), ...s.leftPlaces.slice(-3), ...s.world.ponds.filter((p) => p.level < 0.08).slice(0, 2).map((p) => [p.x, p.y]), ...s.world.landmarks.map((l) => [l.x, l.y])];
         for (const p of places) add(K.weight.empty / places.length, { kind: 'empty', x: p[0], y: p[1] });
       }
       // It prefers not to fly across the world every time.
@@ -114,6 +114,8 @@
       else if (e.type === 'stalk') { const o = s.stalkers[Math.floor(Math.random() * s.stalkers.length)]; if (o) this.queue.push({ in: 2, shot: { kind: 'follow', id: o.id, hold: 45, zoom: 1.1 } }); }
       else if (e.type === 'rain') { const o = s.brimmers[Math.floor(Math.random() * s.brimmers.length)]; if (o) this.queue.push({ in: 9, shot: { kind: 'follow', id: o.id, hold: 36, zoom: 1.25 } }); }
       else if (e.type === 'pour' || e.type === 'ate') this.queue.push({ in: 0.5, shot: { kind: 'follow', id: e.id, hold: 22, zoom: 1.7 } });
+      else if (e.type === 'court' || e.type === 'feast') this.queue.push({ in: 0.8, shot: { kind: 'follow', id: e.id, hold: 24, zoom: e.type === 'court' ? 1.7 : 2 } });
+      else if (e.type === 'filled') this.queue.push({ in: 1, shot: { kind: 'empty', x: e.x, y: e.y, hold: 20, zoom: 0.85 } }); // empty no longer
       else if (e.type === 'birth') this.queue.push({ in: 2, shot: { kind: 'follow', id: e.id } });
       // Whatever answers, the camera goes to the one that heard it.
       else if (e.type === 'call' || e.type === 'answer') this.queue.push({ in: 1, shot: { kind: 'follow', id: s.last.id, hold: 30 } });

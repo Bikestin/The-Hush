@@ -34,13 +34,21 @@ Nothing acts at random. Every creature has needs, senses and a memory, and does 
 | Grazers | Plants, water, sleep, each other | Stalkers | Where danger was before. They post sentries, ring their young, run toward safety, sometimes turn and charge, and mourn |
 | Stalkers | Grazers, skitters, the dead | The last one | Wind, cover, who is weak or alone, and where prey was last seen. They freeze when looked at and give up when tired |
 | Skitters | Plants | Everything larger | How far it is to the nearest hole |
-| Brimmers | Wellroot, which only grows where they pour | Stalkers | The sky. They have a bowl for a back. When clouds come they spread out under open sky, fill up, walk in file to the dried lake, and water it. They close when hunted, feed their young first, and do not pass their dead without pouring |
+| Brimmers | Wellroot, which only grows where they pour | Stalkers | The sky. They have a bowl for a back. When clouds come they spread out under open sky, fill up, walk in file to an empty lake, and fill it, one bowl at a time. When it is full they look for another. They close when hunted, feed their young first, and do not pass their dead without pouring |
 | The last one | Plants, water | Nothing | Whether anyone will answer |
 | Something else | | | |
 
 ## Weather
 
-Clear, mist, rain or wind, and sometimes a storm. Rain washes scent away, so hunters lose the herd; it also feeds plants, raises the water a little, and sends skitters home. Mist shortens everyone's sight. Wind carries scent farther. When everything falls silent, the rain stops where it is, in the air.
+Clear, mist, rain or wind, and sometimes a storm. Rain washes scent away, so hunters lose the herd; it also feeds plants, slows the drying of the lakes, and sends skitters home. Mist shortens everyone's sight. Wind carries scent farther. When everything falls silent, the rain stops where it is, in the air.
+
+## Lakes
+
+Every lake dries up, in about half an hour to an hour, and faster by day. Rain slows that down but cannot refill an empty one. Only brimmers can. Grazers drink from full lakes, smell water on the wind, and learn to follow a line of brimmers. The numbers are in `water` in `js/config.js`.
+
+## Young
+
+Nothing is born in bad times. Grazers, brimmers and stalkers must be fed, healthy and unafraid (grazers also watered and not grieving), all at once and for a while. Then two of them circle each other, one carries, and later there is a small one. A fright ends it, and a mother who starves or is badly hurt loses it. The numbers are in `young` in `js/config.js`.
 
 ## Files
 

@@ -8,7 +8,6 @@
     beginWeather() {
       // rain, cloud, mist, gust: how much of each there is now. wet: what has soaked in.
       this.sky = { kind: 'clear', until: this.now + c.firstCloud, rain: 0, cloud: 0, mist: 0, gust: 0, wet: 0, storm: false, dryFor: c.longestDry, flash: -99, flashAt: 0 };
-      this.pooled = 0;
     },
     updateWeather(dt) {
       const S = this.sky, t = this.now, r = this.rng;
@@ -38,7 +37,7 @@
     startRain() {
       const S = this.sky, r = this.rng;
       S.kind = 'rain'; S.storm = r.next() < c.chance.storm; S.until = this.now + r.pair(c.rain); S.flashAt = this.now + 20;
-      this.tell('rain', this.world.deadPond);
+      this.tell('rain', this.world.ponds[this.lake] || this.world.deadPond);
     },
   });
   // How far eyes reach now, and noses. (Object.assign would read a getter once and keep the answer.)

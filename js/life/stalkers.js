@@ -100,10 +100,6 @@
           this.setPack('rest', 60);
         }
       }
-      // Young, when there is enough.
-      if (P.mode === 'rest' && hunger < 0.4 && S.length < c.maxCount && this.grazers.length > S.length * 2.4 && r.next() < c.birthPerSecond * 0.5 * S.length) {
-        const s = r.pick(S); if (s.age > c.grownAt) this.addStalker(s.x + 14, s.y + 8, 0, 0.2);
-      }
     },
 
     // A memory of where it went well, and where it did not.
@@ -193,13 +189,15 @@
       }
       if (t > s.clickAt) { s.clickAt = t + r.pair(c.clickEvery); if (P.mode === 'stalk' || P.mode === 'search') this.tell('click', s); }
 
+      if (t < (s.gulp || 0)) { this.halt(s, dt * 3); s.act = 'gulp'; s.why = 'hunger'; return; } // head back, and down it goes
+
       // Something small, close by.
       if (s.snack) {
         const k = this.skitters.find((o) => o.id === s.snack);
         if (!k || k.act === 'gone' || t > s.snackUntil || s.wind < 0.1) s.snack = 0;
         else {
           s.why = 'hunger'; s.act = 'chase'; place(k.x, k.y, c.sprint * 1.3, 4);
-          if (dist(s, k) < 17) { this.consume(k); s.hunger = Math.max(0, s.hunger - c.snack); s.snack = 0; s.snackAt = t + 25; }
+          if (dist(s, k) < 17) { this.consume(k); s.gulp = t + 1.7; s.hunger = Math.max(0, s.hunger - c.snack); s.snack = 0; s.snackAt = t + 25; }
           return;
         }
       } else if (s.hunger > 0.34 && t > s.snackAt && s.wind > 0.5 && (P.mode === 'search' || P.mode === 'rest') && this.step_ % 5 === index % 5) {
@@ -209,6 +207,7 @@
       if (this.tipOver(s, place, dt)) return;
 
       if (P.mode === 'rest') {
+        if (this.court(s, dt)) return;
         s.why = 'rest';
         const x = P.den[0] + s.slot[0], y = P.den[1] + s.slot[1];
         if (s.act === 'sleep' && Math.hypot(x - s.x, y - s.y) < 60) this.halt(s, dt);
@@ -241,9 +240,10 @@
         s.why = 'hunger';
         if (!b) return this.halt(s, dt);
         const a = (index / this.stalkers.length) * TAU + 0.4;
-        if (place(b.x + Math.cos(a) * 36, b.y + Math.sin(a) * 36, c.speed * 1.1, 12)) {
+        const R = 32 + 36 * s.size; // at arm's length, so that every mouth has room
+        if (place(b.x + Math.cos(a) * R, b.y + Math.sin(a) * R, c.speed * 1.1, 12)) {
           this.face(s, b.x, b.y, dt);
-          if (s.hunger > 0.03 && b.meat > 0) { const k = Math.min(b.meat, c.eatRate * dt); b.meat -= k; b.eatenAt = t; s.hunger = Math.max(0, s.hunger - k * c.fill * b.size); s.act = 'eat'; } else s.act = 'watch';
+          if (s.hunger > 0.03 && b.meat > 0) { const k = Math.min(b.meat, c.eatRate * dt); b.meat -= k; b.eatenAt = t; s.hunger = Math.max(0, s.hunger - k * c.fill * b.size); if (s.act !== 'feast') this.tell('feast', s); s.act = 'feast'; } else s.act = 'watch';
         } else s.act = 'walk';
       }
     },

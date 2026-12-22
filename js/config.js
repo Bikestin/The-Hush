@@ -8,7 +8,7 @@
     wearCell: 20,         // trail map resolution
     navCell: 80,          // pathfinding resolution
     leastOpen: 1000,      // walkable cells a map must have, or it is thrown away
-    pondPeriod: [2400, 4600], // a pond fills and empties once in this time
+    pondPeriod: [2400, 4600], // only decides how full a pond is at the start
     forestSolid: 0.64,    // forest density that grazers will not enter
   },
 
@@ -38,7 +38,6 @@
     firstDeath: [190, 250], // the oldest one of a fresh world has this long left
     grownAt: 900,
     calfSize: 0.42,
-    birthPerSecond: 1 / 1750, // per healthy adult
     hungerTime: 620,      // empty to starving
     thirstTime: 540,
     wastingTime: 260,     // survival once starving or parched
@@ -97,7 +96,6 @@
     snack: 0.2,
     snackRange: 260,
     fearsLast: 390,
-    birthPerSecond: 1 / 2600,
     arriveAfter: 520,
     clickEvery: [5, 13],
   },
@@ -130,11 +128,10 @@
     fillTime: 48,         // seconds of the hardest rain to fill the bowl
     spillTime: 1500,
     pourTime: 11,
-    hungerTime: 1050,
+    hungerTime: 1250,
     wastingTime: 900,
-    meal: 0.55,
+    meal: 0.75,
     eatTime: 8,
-    birthChance: 0.3,
     grownAt: 800,
     lifespan: [4200, 7600],
     spacing: 86,
@@ -147,7 +144,32 @@
     temptAgain: 80,
     harm: 0.03,
   },
-  garden: { growTime: 190, dryTime: 330, rainTime: 420, witherTime: 420, keeps: 800, theftTime: 9, spacing: 74, most: 14 },
+  garden: { growTime: 125, dryTime: 330, rainTime: 420, witherTime: 420, keeps: 800, theftTime: 9, spacing: 74, most: 14 },
+
+  // Lakes empty by themselves in dryBase + dryPerSize * radius seconds of hard sun.
+  water: {
+    dryBase: 450,
+    dryPerSize: 10,
+    rainFill: 3000,       // seconds of the hardest rain to fill one that still holds some
+    perBowl: 0.075,       // of a lake with a radius of 180
+    sip: 0.005,           // taken by one grazer that drinks its fill
+    full: 0.93,
+    empty: 0.08,
+    worthIt: 0.5,         // with no empty lake, they will top up one below this
+  },
+
+  // Nothing is born in bad times.
+  young: {
+    fed: { grazer: 0.42, brimmer: 0.45, stalker: 0.4 }, // average hunger must be below this
+    watered: 0.45,
+    trust: 25,            // seconds of good times before anyone believes in them
+    courtTime: 20,
+    circle: { grazer: 40, brimmer: 47, stalker: 40 },
+    turnRate: 0.42,
+    carry: { grazer: [130, 190], brimmer: [160, 230], stalker: [200, 280] },
+    rest: 50,             // before another pair in the same herd
+    between: 620,         // before the same one again
+  },
 
   weather: {
     firstCloud: 58,
@@ -160,7 +182,6 @@
     longestDry: 330,
     soak: 260,            // seconds of hard rain until the ground can hold no more
     dry: 900,
-    pondRise: 0.14,
     flashEvery: [14, 34],
   },
 
@@ -225,7 +246,7 @@
     zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], skitter: [2.0, 2.9], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
     weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, brimmer: 17, herd: 12, land: 6, empty: 8, dead: 6 },
     minHoldBeforeDistraction: 7,
-    notice: { death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.6, ate: 0.3 },
+    notice: { death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.4, ate: 0.3, filled: 0.9, court: 0.8, feast: 0.7 },
     driftSize: 9,
     driftSpeed: 0.13,
     panFriction: 2.6,
@@ -263,7 +284,7 @@
     bone: '#cfc5ab', boneShade: '#8f8674', hull: ['#2b2935', '#353340', '#403e4c', '#4c4a58'],
     grazer: ['#aebfbc', '#71878a', '#dce9e2'],
     mimic: ['#afbeb5', '#728782', '#deeadd'],
-    stalker: ['#1b1722', '#100d16', '#4b3f58'], mask: '#e4d9bf', stare: '#f4e7a6',
+    stalker: ['#1b1722', '#100d16', '#4b3f58'], mask: '#e4d9bf', torn: '#8d6a70', stare: '#f4e7a6',
     last: ['#8c7d66', '#5a4f43', '#c9b78e'], moss: '#4b5a48',
     skitter: ['#91869a', '#5d5468', '#cfc4d3'],
     brimmer: ['#a68f8c', '#6b5a62', '#d2bfae'], bowl: '#2a2430', carried: '#5f8a99', root: ['#e2d6bd', '#a3907f', '#c4616a'], sprout: '#6f9a78',
@@ -297,6 +318,7 @@
     rain: 0.3,
     thunder: 0.35,
     pour: 0.3,
+    tear: 0.6,
     earshot: 1000,
     windSilence: [45, 100], // now and then the wind simply stops
     windSilenceLength: [7, 14],

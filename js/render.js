@@ -14,7 +14,7 @@
     return out;
   };
 
-  const WIDE = new Set(['look', 'still', 'flee', 'charge', 'watch', 'raise', 'call', 'catch']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'eat']);
+  const WIDE = new Set(['look', 'still', 'flee', 'charge', 'watch', 'raise', 'call', 'catch']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'feast']);
 
   class Renderer {
     constructor(view, sim, cam) {
@@ -50,8 +50,9 @@
         // Nobody walks properly where nobody looks.
         if (Math.abs(c.x - cam.x) > W || Math.abs(c.y - cam.y) > Hh) return;
         let r = this.rigs.get(c.id); if (!r) this.rigs.set(c.id, (r = new H.Rig(c)));
-        r.tick = tick; r.act = c.act; r.load = c.load || 0;
+        r.tick = tick; r.act = c.act; r.load = c.load || 0; r.full = c.carrying ? smooth(170, 20, c.carrying - s.now) : 0;
         r.update(c, lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha), c.pa + (c.a - c.pa) * alpha, dt, this.time, onStep, Math.max(1, this.pace));
+        if (r.tore && this.pace <= 5) onFoot(r.head.x, r.head.y, c.size, r.chew ? 'chew' : 'tear');
       };
       s.grazers.forEach(one); s.stalkers.forEach(one); s.brimmers.forEach(one); one(s.mimic); one(s.last);
       for (const [id, r] of this.rigs) if (r.tick !== tick) this.rigs.delete(id);
@@ -73,7 +74,7 @@
 
       this.land.draw(g, cam, this.w, this.h, R, dt, this.pace);
       world();
-      for (const p of w.ponds) if (p.level >= 0.1 && seen(p.x, p.y, p.r * 1.4)) this.glints(p);
+      for (const p of w.ponds) if (p.level >= 0.04 && seen(p.x, p.y, p.r * 1.4)) this.glints(p);
 
       if (!far) {
         const wind = Math.floor(t * 1.4);
@@ -85,7 +86,12 @@
       }
       for (const p of sim.garden) if (seen(p.x, p.y, 60)) this.root(p, t);
       g.globalAlpha = 1;
-      for (const b of sim.bodies) if (seen(b.x, b.y, 90)) { g.globalAlpha = 1 - smooth(0.5, 1, b.sink); spin(art.dead[b.kind], b.x, b.y, b.a, b.size * (0.72 + 0.28 * Math.max(b.meat, 0.2)) * (1 - b.sink * 0.15)); }
+      for (const b of sim.bodies) if (seen(b.x, b.y, 90)) { g.globalAlpha = 1 - smooth(0.5, 1, b.sink); 
+        // It jerks when they pull at it, and there is less and less of it.
+        const pulled = sim.now - (b.eatenAt ?? -9) < 0.6, a = b.a + (pulled ? Math.sin(t * 24) * 0.035 + Math.sin(t * 5.1) * 0.05 : 0), x = b.x + (pulled ? Math.sin(t * 4.3) * 2 : 0), y = b.y + (pulled ? Math.cos(t * 3.7) * 2 : 0), k = b.size * (1 - b.sink * 0.15), o = g.globalAlpha, bare = b.kind === 'grazer' ? 1 - smooth(0.05, 0.6, b.meat) : 0;
+        if (bare > 0) { g.globalAlpha = o; spin(art.bones, x, y, a, k); }
+        g.globalAlpha = o * (1 - bare); spin(art.dead[b.kind], x, y, a, k * (0.72 + 0.28 * Math.max(b.meat, 0.2)));
+      }
       if (z > 0.3) for (const p of this.prints) {
         const age = t - p.t; if (age < 0 || !seen(p.x, p.y, 20)) continue;
         g.globalAlpha = Math.max(0, 1 - age / L.footprintLife) * 0.7; spin(art.prints[p.k], p.x, p.y, p.a, p.r);
@@ -235,12 +241,12 @@
       };
       const face = () => {
         // The mimic has never been seen to blink.
-        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = blink || r.act === 'sleep' || r.act === 'clamp' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
+        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = r.chew ? (Math.sin(this.time * 15) > 0 ? 2 : 0) : r.act === 'court' ? (Math.sin(this.time * 0.8 + r.id) > -0.2 ? 1 : 0) : r.act === 'gulp' ? 1 : blink || r.act === 'sleep' || r.act === 'clamp' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
         put(A.heads[mood][f], head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * (last ? 1 : 1.12));
       };
       const body = () => {
         const at = P((r.rear.x + r.front.x) / 2, (r.rear.y + r.front.y) / 2, r.h), a = Math.atan2(r.front.y - r.rear.y, r.front.x - r.rear.x), q = k * (1 + 0.018 * Math.sin(r.breath * TAU));
-        put(A.body[f], at, a, q);
+        put(A.body[f], at, a, q * (1 + 0.13 * r.full)); // two of them in there
         if (!A.water || r.load < 0.03) return;
         // It slops about as they walk, and runs to the front when they kneel.
         const v = Math.hypot(r.vx, r.vy), tip = r.act === 'pour' ? 9 * k * at[2] : Math.sin(this.time * 2.3 + r.id) * Math.min(1.4, v * 0.1) * k * at[2];
@@ -254,14 +260,30 @@
         }
         g.globalAlpha = 1;
       };
+      if (r.bite > 0) this.sinew(r, P, R);
       if (r.act === 'clamp' && r.crouch > 0.5) body(); // nobody home
       else if (r.kind === 'brimmer' || hunter || r.head.z < r.h * 0.85) { neck(); body(); face(); } else { body(); neck(); face(); }
+    }
+
+    // Strings of it, stretching until they give
+    sinew(r, P, R) {
+      const g = this.g, b = this.sim.bodies.find((o) => Math.hypot(o.x - r.x, o.y - r.y) < 95 && this.sim.now - (o.eatenAt ?? -9) < 1); if (!b) return;
+      const q = r.bite, a = Math.atan2(b.y - r.y, b.x - r.x), hold = P(b.x - Math.cos(a) * 13, b.y - Math.sin(a) * 13, 7), mouth = P(r.head.x, r.head.y, r.head.z), k = mouth[2] * r.size;
+      g.setTransform(R, 0, 0, R, 0, 0); g.lineCap = 'round';
+      for (let i = -1; i <= 1; i++) {
+        if (q > 0.72 + i * 0.12) { // that one has snapped
+          const f = Math.max(0, 1 - (q - 0.6) * 2.4); g.beginPath(); g.moveTo(mouth[0], mouth[1]); g.quadraticCurveTo(mouth[0] + Math.cos(a) * 9 * k, mouth[1] + Math.sin(a) * 9 * k + 5 * k, mouth[0] + Math.cos(a + i) * 17 * f * k, mouth[1] + Math.sin(a + i) * 17 * f * k + 7 * k);
+        } else { const sag = (1 - q) * 9 * k + i * 3 * k; g.beginPath(); g.moveTo(mouth[0] - Math.sin(a) * i * 4 * k, mouth[1] + Math.cos(a) * i * 4 * k); g.quadraticCurveTo((mouth[0] + hold[0]) / 2 - Math.sin(a) * sag, (mouth[1] + hold[1]) / 2 + Math.cos(a) * sag, hold[0] - Math.sin(a) * i * 9 * k, hold[1] + Math.cos(a) * i * 9 * k); }
+        g.strokeStyle = I.line; g.lineWidth = (4.4 - q * 1.6) * k; g.stroke(); g.strokeStyle = I.torn; g.lineWidth = (2.3 - q * 1.1) * k; g.stroke();
+      }
+      if (q > 0.45) { g.fillStyle = I.line; g.beginPath(); for (let i = 0; i < 6; i++) { const u = (q - 0.45) / 0.55, v = a + (i - 2.5) * 0.5, d = (10 + 30 * u * (0.6 + (i % 3) * 0.3)) * k, s = (2.2 - u) * k, x = hold[0] - Math.cos(v) * d, y = hold[1] - Math.sin(v) * d - Math.sin(u * Math.PI) * 9 * k; g.moveTo(x + s, y); g.arc(x, y, s, 0, TAU); } g.fill(); }
     }
 
     // Light that the ink cannot give
     shine(r, light, z) {
       const g = this.g, last = r.kind === 'last', s = this.art.glow[r.kind].c, S = r.spec, night = 1 - light;
       const spot = (x, y, h, q, a) => { const p = this.cam.project(x, y, h); q *= p[2]; g.globalAlpha = a; g.drawImage(s, p[0] - q, p[1] - q, q * 2, q * 2); };
+      if (r.act === 'court') { const b = 0.5 + 0.5 * Math.sin(this.time * 1.6); spot((r.head.x + r.front.x) / 2, (r.head.y + r.front.y) / 2, r.h, 62 * r.size, (0.12 + 0.2 * b) * (r.kind === 'stalker' ? 0.5 : 1)); } // it warms the air a little
       if (r.kind === 'stalker') { // two small lights, close together, not blinking
         if (r.act !== 'sleep') { const a = Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x); for (const e of [-1, 1]) spot(r.head.x - Math.sin(a) * 5 * e * r.size, r.head.y + Math.cos(a) * 5 * e * r.size, r.head.z, Math.max(5 * r.size, 3 / z), 0.3 + 0.55 * night); }
         return;

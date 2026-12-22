@@ -11,7 +11,7 @@
       this.burrows = []; this.skitters = [];
       for (let t = 0; this.burrows.length < c.burrows && t < 3000; t++) {
         const x = r.range(500, w.size - 500), y = r.range(500, w.size - 500);
-        if (w.nav[w.cellOf(x, y)] & MASK.skitter || w.forestAt(x, y) > 0.55 || this.foodNear(x, y, 260) < (t < 2000 ? 6 : 2)) continue;
+        if (w.nav[w.cellOf(x, y)] & MASK.skitter || w.forestAt(x, y) > 0.55 || w.rockNear(x, y, 90) || this.foodNear(x, y, 260) < (t < 2000 ? 6 : 2)) continue;
         if (this.burrows.some((b) => Math.hypot(b[0] - x, b[1] - y) < 620)) continue;
         this.burrows.push([x, y]);
       }
@@ -26,7 +26,11 @@
     },
     updateSmall(dt) {
       const S = this.skitters, r = this.rng, t = this.now;
-      if (this.step_ % 10 === 0 && S.length < c.maxCount && r.next() < c.birthPerSecond * (0.15 + S.length * 0.13) * (1 - S.length / c.maxCount)) this.addSkitter(S.length && r.next() < 0.8 ? r.pick(S).home : r.int(this.burrows.length));
+      if (this.step_ % 10 === 0 && S.length < c.maxCount && r.next() < c.birthPerSecond * (0.15 + S.length * 0.13) * (1 - S.length / c.maxCount)) {
+        // A burrow with two who are fed, and nothing near it to be afraid of
+        const fine = S.filter((s) => s.hunger < 0.5 && s.age > 120 && S.some((o) => o !== s && o.home === s.home && o.hunger < 0.5) && !this.menace({ x: this.burrows[s.home][0], y: this.burrows[s.home][1] }, 1.5));
+        if (fine.length) this.addSkitter(r.pick(fine).home); else if (S.length < 4) this.addSkitter(r.int(this.burrows.length)); // from elsewhere
+      }
       const stop = this.frozen();
       for (let i = S.length - 1; i >= 0; i--) {
         const s = S[i];
