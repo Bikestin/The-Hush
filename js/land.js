@@ -96,7 +96,7 @@
     // Trails
     dust() {
       const w = this.sim.wear, d = this.wearD.data, [r, g, b] = I.dust;
-      for (let i = 0; i < w.length; i++) { const v = w[i], o = i * 4; d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = v > 0.015 ? 95 * Math.sqrt(v) : 0; }
+      for (let i = 0; i < w.length; i++) { const u = this.sim.ruts ? this.sim.ruts[i] : 0, v = Math.max(w[i], u * 1.1), o = i * 4; d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = v > 0.015 ? 95 * Math.sqrt(v) + 60 * u : 0; }
       this.wearG.putImageData(this.wearD, 0, 0);
     }
 

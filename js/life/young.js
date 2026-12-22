@@ -23,6 +23,7 @@
       const h = this.herd;
       return mean(L, (g) => g.thirst) < c.watered && mean(L, (g) => g.fear) < 0.1 && !h.threat && !this.mourn && h.mode !== 'flee' && h.mode !== 'wary' && h.mode !== 'dry' && h.mode !== 'mourn';
     },
+    kin_(kind, id) { return this.kin(kind).find((o) => o.id === id); },
     willing(o, kind) {
       return o.age > C[kind].grownAt && o.life - o.age > 500 && !o.carrying && this.now > (o.bornAt || 0) + c.between && o.hunger < c.fed[kind] + 0.12 && o.health > 0.92 && !(o.fear > 0.15) && !(o.thirst > 0.6);
     },
@@ -56,6 +57,7 @@
     giveBirth(o, kind) {
       const x = o.x - Math.cos(o.a) * 26, y = o.y - Math.sin(o.a) * 26;
       const k = kind === 'grazer' ? this.addGrazer(x, y, 0) : kind === 'brimmer' ? this.addBrimmer(x, y, 0) : this.addStalker(x, y, 0, 0.2);
+      const f = this.kin_(kind, o.mate); this.become(k, this.inherit(o.traits, f && f.traits)); if (kind === 'grazer' && this.nearDead(o.x, o.y) > 0.3) k.odd = true; // it was born too near
       k.mother = o.id; k.a = k.pa = o.a; k.hunger = 0.2; if (kind === 'grazer') k.thirst = 0.2;
       o.carrying = 0; o.bornAt = this.now; o.hunger = Math.min(1, o.hunger + 0.12);
       this.tell('birth', k);

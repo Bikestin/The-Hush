@@ -23,6 +23,7 @@
       this.skitters.push(Object.assign(this.mover('skitter', b[0] + r.range(-120, 120), b[1] + r.range(-120, 120), r.next() * TAU), {
         id: this.nextId++, home, size: r.range(0.8, 1.15), age: 0, life: r.pair(c.lifespan), hunger: r.range(0.2, 0.7), fear: 0, act: 'sit', until: this.now + r.range(0, 4), goal: null, plant: -1, why: 'hunger',
       }));
+      this.become(this.skitters[this.skitters.length - 1], this.newTraits());
     },
     updateSmall(dt) {
       const S = this.skitters, r = this.rng, t = this.now;

@@ -13,6 +13,7 @@
       this.soil = Float32Array.from(this.soilBase());
       this.sort = Uint8Array.from(w.plants, (p, i) => {
         const patch = w.fbm(p.x / 330 + 210, p.y / 330 + 70), q = r.next(), s = this.soil[this.soilOf(p.x, p.y)];
+        const h = w.hullNear(p.x, p.y, 420); if (h && r.next() < smooth(400, 70, h.d - h.r) * 0.8) return q < 0.7 ? NIGHT : BITTER; // nothing ordinary grows beside it
         return patch > 0.65 && q < 0.5 ? BITTER : patch < 0.36 && q < 0.65 ? NIGHT : s > 0.64 && q < 0.35 ? RICH : PLAIN;
       });
       this.burnt = new Float32Array(w.navN * w.navN); this.fire = [];

@@ -59,6 +59,12 @@
       // Something very large, breathing, or not
       this.drone = c.createGain(); this.drone.gain.value = 0; this.drone.connect(this.master);
       for (const [hz, amp] of [[110, 0.7], [165.6, 0.5], [219, 0.5], [261, 0.28], [331.5, 0.16]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = hz; g.gain.value = amp; o.connect(g); g.connect(this.drone); o.start(); }
+      // Places: leaves and wood, a shore, and the inside of something hollow
+      this.place = {};
+      for (const [name, f, q, amp, speed] of [['forest', 1250, 0.6, 1.5, 0.7], ['shore', 560, 0.9, 1.3, 0.55]]) { const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = (this.place[name] = c.createGain()), a = c.createGain(); src.buffer = nb; src.loop = true; src.loopEnd = (nl - join) / c.sampleRate; src.playbackRate.value = speed; fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q; a.gain.value = amp; g.gain.value = 0; src.connect(fl); fl.connect(a); a.connect(g); g.connect(this.world); src.start(0, Math.random() * 6); }
+      const hum = (this.place.hum = c.createGain()); hum.gain.value = 0; hum.connect(this.world);
+      for (const [hz, amp] of [[138.6, 0.6], [139.4, 0.6], [207.2, 0.35], [294, 0.22], [391.5, 0.12]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = hz; g.gain.value = amp; o.connect(g); g.connect(hum); o.start(); }
+      this.creakIn = 6;
       this.time = 0;
     }
 
@@ -99,11 +105,19 @@
         this.wind.gain.setTargetAtTime(stopped ? 0 : quiet ? S.wind * 0.05 : S.wind * gust, now, stopped ? 0.12 : 2);
         this.drone.gain.setTargetAtTime(stopped || quiet ? 0 : S.drone * (0.35 + 0.65 * smooth(-0.4, 1, Math.sin(t * 0.42))) * (1.25 - 0.5 * sim.light), now, stopped ? 0.15 : 1.2);
         this.world.gain.setTargetAtTime(sim.hushed ? 0 : 1, now, sim.hushed ? 0.1 : 1.2);
+        if (cam && sim.world) {
+          const w = sim.world, up = clamp(1.25 - 0.4 / cam.zoom, 0, 1), wood = up * w.forestAt(cam.x, cam.y); let wash = 0; for (const p of w.ponds) if (p.level > 0.05) wash = Math.max(wash, 1 - Math.abs(Math.hypot(p.x - cam.x, p.y - cam.y) - p.r * Math.sqrt(p.level)) / 420); const h = w.hullNear(cam.x, cam.y, 700), old = h ? up * smooth(560, 60, h.d - h.r) : 0; this.wood = wood;
+          this.place.forest.gain.setTargetAtTime(stopped ? 0 : S.forest * wood * (0.5 + gust * 0.7), now, 1.2);
+          this.place.shore.gain.setTargetAtTime(stopped ? 0 : S.shore * up * Math.max(0, wash) * (0.55 + 0.45 * Math.sin(t * 0.9) * Math.sin(t * 0.37)), now, 0.7);
+          this.place.hum.gain.setTargetAtTime(sim.hushed ? 0 : S.hum * old * (0.7 + 0.3 * Math.sin(t * 0.6)), now, 1.6);
+        }
         for (const g of this.gusts) {
           g.fl.frequency.setTargetAtTime(g.f * (1 + 0.3 * Math.sin(t * (0.19 + g.i * 0.07) + g.i * 2) + 0.06 * Math.sin(t * 1.3 + g.i)), now, 0.6);
           if (g.i) g.g.gain.setTargetAtTime(g.amp * (0.15 + 0.85 * smooth(-0.1, 1, Math.sin(t * (0.21 + g.i * 0.05) + g.i * 3))), now, 1);
         }
       }
+      if (cam && this.wood > 0.25 && !sim.hushed && this.ready && (this.creakIn -= dt) < 0) { this.creakIn = rnd(4, 15); this.creak({ near: this.wood * 0.7, pan: rnd(-0.8, 0.8) }); }
+      this.sim = sim;
       // The small ones talk, when nothing is wrong.
       if (cam && !sim.hushed && (this.chirpIn -= dt) < 0) {
         this.chirpIn = rnd(2.5, 9);
@@ -117,10 +131,11 @@
       const w = this.where(e, cam), now = this.ctx.currentTime, every = { alarm: 0.5, click: 0.4, murmur: 0.35 }[e.type] || 0;
       if (now - (this.last[e.type] ?? -99) < every) return;
       this.last[e.type] = now;
-      if (e.type === 'call') this.call(w, 1, 0);
+      const who = e.id && this.sim ? this.sim.find(e.id) : null, own = who ? this.own(who) : 1;
+      if (e.type === 'call') this.call(w, 1 - 0.1 * clamp((who?.age || 0) / 90000, 0, 1), 0);
       else if (e.type === 'answer') this.call(w, 1.045, 1); // almost the right notes, slightly too soon
-      else if (e.type === 'murmur') this.murmur(w, e.size);
-      else if (e.type === 'alarm') this.bark(w, e.size, 0);
+      else if (e.type === 'murmur') this.murmur(w, e.size / own / own);
+      else if (e.type === 'alarm') this.bark(w, e.size / own / own, 0);
       else if (e.type === 'flee') for (let i = 0; i < 4; i++) this.bark(w, rnd(0.8, 1.15), i * rnd(0.13, 0.2));
       else if (e.type === 'click') this.click(w);
       else if (e.type === 'hunt') this.rasp(w);
@@ -133,8 +148,24 @@
       else if (e.type === 'court') { this.duet(w, e.kind); }
       else if (e.type === 'filled') this.trickle({ near: Math.max(0.35, w.near), pan: w.pan });
       else if (e.type === 'ate') this.crunch(w);
+      else if (e.type === 'cough') for (let i = 0; i < 2; i++) this.burst(this.soon + i * 0.3, 0.16, S.alarm * w.near, 540 * own, 2, w, 0.3);
+      else if (e.type === 'snap' || e.type === 'brawl' || e.type === 'outed') this.rasp({ near: w.near * 0.7, pan: w.pan });
+      else if (e.type === 'lunge') { this.burst(this.soon, 1.3, S.alarm * w.near * 2.6, 480, 0.7, w, 0.7); this.thud(w); }
+      else if (e.type === 'sail') { const t = this.soon + 12; this.burst(t, 6, S.alarm * 0.35, 380, 1.6, { near: 1, pan: w.pan }, 0.8); this.voice(t + 1, 4, S.alarm * 0.25, [[0, 620], [0.4, 540], [1, 410]], [[0.3, 1], [1, 0]], [['sine', 1, 0.6], ['sine', 1.49, 0.3]], [1600, 1600], { near: 1, pan: w.pan }, 1.2, 0.1, [5, 0.02]); }
+      else if (e.type === 'lanterns') [880, 1174, 988].forEach((hz, i) => this.voice(this.soon + i * 0.9, 3.6, S.small * 0.7 * w.near, [[0, hz], [1, hz * 0.995]], [[0.02, 1], [0.3, 0.35], [1, 0]], [['sine', 1, 0.8], ['sine', 2.76, 0.2]], [5000, 5000], w, 1.3, 0.3, [3, 0.004]));
+      else if (e.type === 'below') this.under(w);
+      else if (e.type === 'crack' || e.type === 'eclipse') { this.creak({ near: Math.max(0.4, w.near), pan: w.pan }); if (e.type === 'crack') this.thud({ near: Math.max(0.4, w.near), pan: w.pan }); }
+      else if (e.type === 'play') for (let i = 0; i < 3; i++) this.voice(this.soon + i * 0.24, 0.2, S.murmur * 0.7 * w.near, [[0, 560 * own], [0.5, 760 * own], [1, 640 * own]], [[0.2, 1], [1, 0]], [['sine', 1, 0.8], ['triangle', 2, 0.1]], [2400, 2400], w, 0.4, 0.8, [9, 0.02]);
+      else if (e.type === 'shake') for (let i = 0; i < 9; i++) this.burst(this.soon + i * 0.1, 0.09, S.pour * w.near, rnd(900, 1500), 1.2, w, 0.2);
+      else if (e.type === 'shove') this.thud({ near: w.near * 0.7, pan: w.pan });
+      else if (e.type === 'rise') this.voice(this.soon, 6, S.murmur * 0.8 * w.near, [[0, 392], [0.5, 415], [1, 392]], [[0.4, 1], [1, 0]], [['sine', 1, 0.6], ['sine', 1.504, 0.3]], [2000, 2000], w, 1.4, 0.2, [0.6, 0.01]);
       else if (e.type === 'clamp') this.thud({ near: w.near * 0.5, pan: w.pan });
     }
+
+    // Everyone has a pitch of their own, and it drops as they age.
+    own(o) { const S = H.config[o.kind], grown = S && S.grownAt ? clamp(o.age / S.grownAt, 0, 1) : 1, old = o.life ? clamp((o.age / o.life - 0.6) / 0.4, 0, 1) : 0; return (0.88 + 0.26 * ((o.id * 0.618034) % 1)) * (1.12 - 0.12 * grown) * (1 - 0.13 * old); }
+    creak(w) { const hz = rnd(210, 340), t = this.soon; this.voice(t, rnd(0.9, 1.9), S.murmur * w.near, [[0, hz], [0.4, hz * rnd(1.1, 1.3)], [1, hz * 0.85]], [[0.3, 1], [0.7, 0.5], [1, 0]], [['sawtooth', 1, 0.3], ['triangle', 1.5, 0.3]], [500, 1100], w, 0.9, 0.5, [rnd(13, 22), 0.05]); }
+    under(w) { const p = { near: 1, pan: 0 }; for (let i = 0; i < 3; i++) this.voice(this.soon + i * 3.1, 5.5, S.pulse * 0.5, [[0, 92], [0.4, 138 - i * 9], [1, 78]], [[0.35, 1], [0.7, 0.6], [1, 0]], [['sawtooth', 1, 0.3], ['sawtooth', 1.007, 0.3], ['sine', 2.02, 0.4], ['sine', 3.01, 0.2]], [220, 640], p, 1.4, 0.5, [0.9, 0.04]); this.burst(this.soon, 9, S.thunder * 0.8, 210, 0.8, p, 1); }
 
     // One voice: notes are [when 0..1, hertz], shape is [when 0..1, loudness 0..1]
     voice(t, T, vol, notes, shape, parts, cutoff, w, wet = 1, dry = 0.8, shiver = [4, 0.008]) {

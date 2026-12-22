@@ -1,3 +1,3 @@
 // Loads the plain browser scripts into Node.
-for (const f of ['config', 'util', 'plan', 'world', 'sim', 'flora', 'season', 'tribes', 'life/grazers', 'life/stalkers', 'life/skitters', 'life/mimic', 'life/last', 'life/brimmers', 'life/young', 'life/wild', 'water', 'weather', 'camera']) require(`../js/${f}.js`);
+for (const f of ['config', 'util', 'plan', 'world', 'sim', 'flora', 'season', 'tribes', 'ages', 'life/grazers', 'life/stalkers', 'life/skitters', 'life/mimic', 'life/last', 'life/brimmers', 'life/young', 'life/wild', 'life/selves', 'life/unease', 'water', 'weather', 'camera']) require(`../js/${f}.js`);
 module.exports = globalThis.HUSH;

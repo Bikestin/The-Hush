@@ -16,10 +16,11 @@
     step: 0.1,            // fixed simulation step
     maxStepsPerFrame: 8,
     day: 760,
+    longest: 90 * 86400,  // beyond catchUpLimit, lives pass without being watched, up to this
     startPhase: 0.36,     // 0 = middle of the night, 0.5 = middle of the day
     nightLight: 0.16,     // below this light level the herd sleeps
-    catchUpLimit: 2 * 3600, // longest absence that is lived through
-    catchUpBudgetMs: 24,  // work per frame while catching up
+    catchUpLimit: 900,     // the end of an absence that is lived through step by step
+    catchUpBudgetMs: 45,  // work per frame while catching up
     saveEvery: 40,
     controls: true,       // the speed panel. Set to false when testing is over; ?test still shows it
     blink: 120,           // absences up to this long pass without the dark
@@ -251,6 +252,12 @@
   delver: { count: 3, speed: 9 },
   midge: { count: 9 },
   rider: { count: 7, most: 13, cleans: 1 / 170, hungerTime: 1200 },
+  // What makes each of them that one and not another
+  selves: { mutation: 0.12, lostFor: 260, leavesHome: 0.35, sadFor: 420, grudgeRange: 260, playSpeed: 42 },
+  // What outlasts them
+  ages: { rutRate: 0.035, rutFade: 90000, mostBones: 70, boneYears: 9, visitEvery: [900, 1900], lastWalk: 210, treeShy: 330, treeFar: 420 },
+  // Rare, quiet and unexplained
+  unease: { lanterns: 7, knows: 150, lanternSpeed: 15, rareFirst: [700, 1500], rareEvery: [1500, 3200], lookUp: [1500, 5200], lastAges: 90000, suspicion: 0.05, missed: 700, hopeLost: 0.07 },
   ills: { tickTime: 2100, spreads: 0.05, lasts: [120, 220], immune: 2400, harm: 0.0014 },
   wear: { perSecond: 0.022, fade: 1 / 5400 },
 
@@ -268,7 +275,8 @@
     zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], skitter: [2.0, 2.9], under: [1.2, 1.6], vesper: [0.8, 1.2], sail: [0.5, 0.7], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
     weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, brimmer: 15, picker: 9, vesper: 12, herd: 12, land: 6, empty: 8, dead: 6 },
     minHoldBeforeDistraction: 7,
-    notice: { eyes: 0.7, sail: 0.35, standoff: 0.9, brawl: 0.9, found: 0.25, rise: 0.6, hatch: 0.6, taken: 1, strike: 1, stuck: 0.6, death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.4, ate: 0.3, filled: 0.9, court: 0.8, feast: 0.7 },
+    story: 0.4,             // how often it goes back to the one it has been following all along
+    notice: { upward: 1, procession: 1, eclipse: 1, below: 1, visit: 1, crack: 0.8, kin: 1, silence: 1, play: 0.35, leaves: 0.8, returned: 0.8, eyes: 0.7, sail: 0.35, standoff: 0.9, brawl: 0.9, found: 0.25, rise: 0.6, hatch: 0.6, taken: 1, strike: 1, stuck: 0.6, death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.4, ate: 0.3, filled: 0.9, court: 0.8, feast: 0.7 },
     driftSize: 9,
     driftSpeed: 0.13,
     panFriction: 2.6,
@@ -344,6 +352,7 @@
     thunder: 0.35,
     pour: 0.3,
     tear: 0.6,
+    forest: 0.16, shore: 0.17, hum: 0.075, // what a place sounds like when nobody is in it
     earshot: 1000,
     windSilence: [45, 100], // now and then the wind simply stops
     windSilenceLength: [7, 14],

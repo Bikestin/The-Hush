@@ -14,10 +14,12 @@
   const kept = store.get();
   const wanted = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
   let sim = null, owed = 0;
+  // The last quarter of an hour is lived through. Anything before that has simply gone by.
+  const passed = (seconds) => { if (seconds > T.catchUpLimit) sim.drift(Math.min(seconds, T.longest) - T.catchUpLimit); return clamp(seconds, 0, T.catchUpLimit); };
   if (!query.has('new') && kept && kept.world) {
     sim = H.Sim.load(kept.world);
     if (sim && wanted !== null && sim.world.seed !== wanted) sim = null;
-    if (sim) owed = clamp((Date.now() - kept.at) / 1000, 0, T.catchUpLimit);
+    if (sim) owed = passed((Date.now() - kept.at) / 1000);
   }
   sim ||= new H.Sim(wanted ?? (Math.random() * 2 ** 32) >>> 0);
   if (query.has('new')) try { history.replaceState(null, '', location.pathname + (testing ? '?test' : '')); } catch { /* not allowed here */ }
@@ -54,7 +56,7 @@
     sound.sleep(document.hidden);
     if (!document.hidden) pen.check();
     if (document.hidden) { save(); away = Date.now(); }
-    else if (away) { owed = clamp(owed + (Date.now() - away) / 1000, 0, T.catchUpLimit); away = 0; then = performance.now(); }
+    else if (away) { owed = passed(owed + (Date.now() - away) / 1000); away = 0; then = performance.now(); }
   });
 
   // Another seed, another place.
@@ -69,12 +71,13 @@
     requestAnimationFrame(frame);
     let dt = Math.max(0, now - then) / 1000; then = now; // the first frame can be dated before the page
     if (dt < 0.5 && owed <= 4) measure(dt);
-    if (dt > 2) { owed = clamp(owed + dt, 0, T.catchUpLimit); dt = 0; }
+    if (dt > 2) { owed = passed(owed + dt); dt = 0; }
     dt = Math.min(dt, 0.1);
 
     if (owed > 0 && owed <= T.blink && !wasBehind) { // only a moment: catch up in one go
       sim.quiet = true; for (; owed > 0; owed -= T.step) sim.step(); sim.quiet = false; owed = 0; pen.reset();
     }
+    sim.watch = owed > 0 ? null : [cam.x, cam.y, innerWidth / 2 / cam.zoom, innerHeight / 2 / cam.zoom]; // some things only move when this is elsewhere
     const pace = panel ? panel.pace : 1; cam.pace = pen.pace = pace;
     if (owed > 4) { // time passed without us: live through it behind closed eyes
       wasBehind = true; dark = Math.min(1, dark + dt * 2.5);

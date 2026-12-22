@@ -28,7 +28,7 @@
       this.fog = Array.from({ length: L.mist }, (_, i) => ({ x: (i * 1777) % 6200, y: (i * 2903) % 6200, s: 1.1 + (i % 4) * 0.45, v: 9 + (i % 3) * 5, k: i % 4 }));
     }
     resize(w, h, ratio) { this.w = w; this.h = h; this.ratio = ratio; this.view.width = Math.round(w * ratio); this.view.height = Math.round(h * ratio); }
-    make() { this.art = Object.assign(H.makeArt(this.sim.world.plan.tint), H.sceneArt(), H.wildArt()); H.wildPrints(this.art); this.land = new H.Land(this.sim, this.art); }
+    make() { this.art = Object.assign(H.makeArt(this.sim.world.plan.tint), H.sceneArt(), H.wildArt(), H.lookArt()); H.wildPrints(this.art); this.land = new H.Land(this.sim, this.art); this.ribsAt = -1; this.treesMove(); }
     remake() { this.make(); this.lost = false; this.remade++; if (this.paper) this.page(this.paper); }
     // Not every browser says so when it happens. The stone is solid in its middle; if it is not, it is gone.
     check() {
@@ -49,7 +49,7 @@
       const one = (c) => {
         // Nobody walks properly where nobody looks.
         if (Math.abs(c.x - cam.x) > W || Math.abs(c.y - cam.y) > Hh) return;
-        let r = this.rigs.get(c.id); if (!r) this.rigs.set(c.id, (r = new H.Rig(c)));
+        let r = this.rigs.get(c.id); if (r && r.look !== (c.form || '')) r = null; if (!r) this.rigs.set(c.id, (r = new H.Rig(c)));
         r.tick = tick; r.act = c.act; r.load = c.load || 0; r.full = c.carrying ? smooth(170, 20, c.carrying - s.now) : 0;
         r.update(c, lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha), c.pa + (c.a - c.pa) * alpha, dt, this.time, onStep, Math.max(1, this.pace));
         if (r.tore && this.pace <= 5) onFoot(r.head.x, r.head.y, c.size, r.chew ? 'chew' : 'tear');
@@ -72,10 +72,12 @@
       const spin = (s, x, y, a, k) => { const c = Math.cos(a) * k * zr, n = Math.sin(a) * k * zr; g.setTransform(c, n, -n, c, (x - x0) * zr, (y - y0) * zr); g.drawImage(s.c, -s.w / 2, -s.h / 2, s.w, s.h); };
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.lineCap = g.lineJoin = 'round';
 
+      this.ribsNow();
       this.land.draw(g, cam, this.w, this.h, R, dt, this.pace);
       world();
       this.groundLayer(seen, [x0, y0, x1, y1]);
       for (const p of w.ponds) if (p.level >= 0.04 && seen(p.x, p.y, p.r * 1.4)) this.glints(p);
+      this.moonsOnWater(seen); world();
 
       if (!far) {
         const wind = Math.floor(t * 1.4);
@@ -85,6 +87,7 @@
         });
         for (const b of sim.blooms) if (seen(b.x, b.y, 30)) { const v = smooth(0, 200, sim.now - b.born); if (v <= 0) continue; const q = 50 * b.size * (0.2 + 0.7 * v); g.drawImage(art.blooms[b.kind][(wind + (b.x | 0)) & 1].c, b.x - q / 2, b.y - q / 2, q, q); }
       }
+      this.keepsakes(seen, spin); world();
       for (const p of sim.garden) if (seen(p.x, p.y, 60)) this.root(p, t);
       g.globalAlpha = 1; this.wildGround(seen, spin, alpha);
       for (const b of sim.bodies) if (seen(b.x, b.y, 90)) { g.globalAlpha = 1 - smooth(0.5, 1, b.sink); 
@@ -104,11 +107,12 @@
       const list = []; for (const r of this.rigs.values()) if (seen(r.x, r.y, r.kind === 'last' ? 420 : 150)) list.push(r);
       list.sort((a, b) => a.h - b.h);
       const small = sim.skitters.filter((s) => s.act !== 'gone' && seen(s.x, s.y, 20));
+      this.mirrored(list, far); world();
       this.shadows(list, small, alpha);
       flat(); this.hull(seen, false); this.wildLife(seen, spin, alpha);
       for (const s of small) { const run = s.v > 14, f = (Math.floor(t * (run ? 14 : 3)) + s.id) % 3; spin(art.skitter[run ? 1 : 0][f], lerp(s.px, s.x, alpha), lerp(s.py, s.y, alpha), s.a, s.size * (run ? 1 + 0.07 * Math.sin(t * 26 + s.id) : 1) * Math.max(1, 0.42 / z)); }
       for (const r of list) if (r.kind !== 'last') this.creature(r, far);
-      this.wildOver(seen, spin); flat(); this.fireLayer(seen); this.hull(seen, true);
+      this.wildOver(seen, spin); this.vapours(list, far); flat(); this.fireLayer(seen); this.hull(seen, true);
       for (const r of list) if (r.kind === 'last') this.creature(r, far);
       flat(); if (!far) this.forest(seen);
       this.sailOver(alpha);
@@ -124,15 +128,15 @@
         g.globalAlpha = 0.34 + 0.6 * sim.sky.mist; g.drawImage(s.c, x, y, q, u);
       }
       if (sim.sky.mist > 0.02) { g.globalAlpha = 0.36 * sim.sky.mist; g.fillStyle = '#8d93a8'; g.fillRect(0, 0, this.w, this.h); }
-      this.rain(dt, z); this.seasonTint();
-      if (light < 0.98) { g.globalAlpha = I.nightAlpha * (1 - light); g.fillStyle = I.night; g.fillRect(0, 0, this.w, this.h); }
+      this.rain(dt, z); this.seasonTint(); this.hour(dt);
+      if (light < 0.98) { const M = this.moon(); g.globalAlpha = I.nightAlpha * (1 - light) * (1 - 0.16 * M[0] - 0.08 * M[1]); g.fillStyle = I.night; g.fillRect(0, 0, this.w, this.h); }
       g.globalCompositeOperation = 'lighter';
       for (const r of list) this.shine(r, light, z);
       this.hullShine(seen); this.fireShine(seen);
       for (const p of sim.garden) if (p.grow >= 1 && seen(p.x, p.y, 60)) { const [x, y] = cam.project(p.x, p.y, 6), q = Math.max(30 * z, 5); g.globalAlpha = 0.16 + 0.3 * (1 - light); g.drawImage(art.glow.root.c, x - q, y - q, q * 2, q * 2); }
       // Light behind the clouds, slow to come and slower to go
       const f = sim.now - sim.sky.flash; if (f >= 0 && f < 2.4) { g.globalAlpha = 0.17 * Math.sin(Math.min(1, f / 0.5) * Math.PI / 2) * (1 - smooth(0.6, 2.4, f)); g.fillStyle = '#9db0d8'; g.fillRect(0, 0, this.w, this.h); }
-      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; this.lamps(seen, alpha); g.setTransform(R, 0, 0, R, 0, 0);
       if (dark > 0) { g.fillStyle = `rgba(8,6,12,${dark})`; g.fillRect(0, 0, this.w, this.h); }
     }
 
@@ -222,7 +226,7 @@
     }
 
     creature(r, far) {
-      const g = this.g, cam = this.cam, S = r.spec, k = r.size, R = this.ratio, A = this.art[r.kind], pal = I[r.kind], f = Math.floor(this.time * L.boil + r.id * 1.7) % 3, last = r.kind === 'last', hunter = r.kind === 'stalker';
+      const g = this.g, cam = this.cam, S = r.spec, k = r.size, R = this.ratio, A = this.art[r.look || r.kind], pal = I[r.look || r.kind], f = Math.floor(this.time * L.boil + r.id * 1.7) % 3, last = r.kind === 'last', hunter = r.kind === 'stalker';
       const P = (x, y, h) => cam.project(x, y, h);
       const put = (s, p, a, q) => { const c = Math.cos(a) * q * p[2] * R, n = Math.sin(a) * q * p[2] * R; g.setTransform(c, n, -n, c, p[0] * R, p[1] * R); g.drawImage(s.c, -s.w / 2, -s.h / 2, s.w, s.h); };
       if (r.kind === 'mimic' && r.crouch > 0.85) { put(this.art.folded, P(r.x, r.y, 8), r.a, k); return; }
@@ -244,12 +248,15 @@
       };
       const face = () => {
         // The mimic has never been seen to blink.
-        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = r.chew ? (Math.sin(this.time * 15) > 0 ? 2 : 0) : r.act === 'court' ? (Math.sin(this.time * 0.8 + r.id) > -0.2 ? 1 : 0) : r.act === 'gulp' ? 1 : blink || r.act === 'sleep' || r.act === 'clamp' || r.act === 'brood' || r.act === 'rise' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
+        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = r.chew ? (Math.sin(this.time * 15) > 0 ? 2 : 0) : r.act === 'court' ? (Math.sin(this.time * 0.8 + r.id) > -0.2 ? 1 : 0) : r.act === 'gulp' ? 1 : blink || r.act === 'sleep' || r.act === 'clamp' || r.act === 'brood' || r.act === 'rise' || r.act === 'yawn' || r.act === 'stretch' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
+        if (r.act === 'upward') { put(this.art.upHead, head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * 1.25); return; }
+        if (this.crowned(r)) put(this.art.crest, head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * 1.1);
         put(A.heads[mood][f], head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * (last ? 1 : 1.12));
       };
       const body = () => {
         const at = P((r.rear.x + r.front.x) / 2, (r.rear.y + r.front.y) / 2, r.h), a = Math.atan2(r.front.y - r.rear.y, r.front.x - r.rear.x), q = k * (1 + 0.018 * Math.sin(r.breath * TAU));
         put(A.body[f], at, a, q * (1 + 0.13 * r.full)); // two of them in there
+        if (!far) this.marked(r, put, at, a, q * (1 + 0.13 * r.full));
         if (!A.water || r.load < 0.03) return;
         // It slops about as they walk, and runs to the front when they kneel.
         const v = Math.hypot(r.vx, r.vy), tip = r.act === 'pour' ? 9 * k * at[2] : Math.sin(this.time * 2.3 + r.id) * Math.min(1.4, v * 0.1) * k * at[2];
@@ -265,7 +272,7 @@
       };
       if (r.bite > 0) this.sinew(r, P, R);
       if (r.act === 'clamp' && r.crouch > 0.5) body(); // nobody home
-      else if (r.kind === 'brimmer' || hunter || r.head.z < r.h * 0.85) { neck(); body(); face(); } else { body(); neck(); face(); }
+      else if (r.kind === 'brimmer' || r.look === 'brimmer' || hunter || r.head.z < r.h * 0.85) { neck(); body(); face(); } else { body(); neck(); face(); }
     }
 
     // Strings of it, stretching until they give

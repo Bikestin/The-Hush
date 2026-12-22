@@ -23,6 +23,8 @@
         const s = -Math.abs(f - 0.55) * 5 - (from ? Math.abs(Math.hypot(x - from.x, y - from.y) - 1700) / 900 : 0) + r.next();
         if (s > bs) { bs = s; best = { x, y }; }
       }
+      // Better still, one that others kept before them.
+      if (this.dens) for (const d of this.dens) { if (this.tribes && [0, 1].some((i) => this.packAt_(i)?.stalkers.length && Math.hypot(this.packAt_(i).pack.den[0] - d.x, this.packAt_(i).pack.den[1] - d.y) < 800)) continue; const s = d.use * 0.9 - (from ? Math.abs(Math.hypot(d.x - from.x, d.y - from.y) - 1700) / 900 : 0) + 0.4; if (s > bs) { bs = s; best = { x: d.x, y: d.y }; } }
       return best || this.somewhere();
     },
     addStalker(x, y, age, hunger = 0.2) {
@@ -34,7 +36,7 @@
       });
       s.size = s.build * lerp(0.5, 1, smooth(0, c.grownAt, age));
       this.stalkers.push(s);
-      return s;
+      return this.become(s, this.newTraits());
     },
 
     // ---- the pack thinks together --------------------------------------------------------
@@ -87,6 +89,7 @@
       } else if (P.mode === 'chase') {
         const spent = S.every((s) => s.wind < 0.12);
         if (!prey || spent || t > P.until || dist(prey, this.last) < c.fearsLast * 0.6) {
+          if (prey && this.now - prey.held < 25 && prey.health < 0.8) this.hurt(prey, prey.health < 0.45 ? 'limp' : 'scar'); // it got away, but not all of it
           this.recall(this.herd.cx, this.herd.cy, -0.25); P.shy = t + r.range(45, 100); this.setPack('pant', 24);
           return this.tell('escape', { x: cx, y: cy });
         }
@@ -98,6 +101,7 @@
         if (!b || b.meat <= 0.02 || S.every((s) => s.hunger < 0.05)) {
           // Move the den now and then, nearer to where life is.
           if (r.next() < 0.3) { const d = this.denSite({ x: this.herd.cx, y: this.herd.cy }); P.den = [d.x, d.y]; }
+          const den = this.keepDen(P.den[0], P.den[1], 0.12); den.bones = Math.min(16, den.bones + 1);
           this.setPack('rest', 60);
         }
       }
@@ -169,7 +173,8 @@
       const P = this.pack, t = this.now, r = this.rng, L = this.last;
       const asleep = s.act === 'sleep';
       s.age += dt; s.size = s.build * lerp(0.5, 1, smooth(0, c.grownAt, s.age));
-      s.hunger = Math.min(1, s.hunger + (dt / c.hungerTime) * (asleep ? 0.55 : 1));
+      s.hunger = Math.min(1, s.hunger + (dt / c.hungerTime) * (asleep ? 0.55 : 1) * this.costs(s));
+      if (this.step_ % 10 === 0) s.wet = clamp((s.wet || 0) + this.sky.rain / 25 - (this.sky.rain < 0.05 ? 1 / 140 : 0), 0, 1);
       s.wind = clamp(s.wind + (s.v > 42 ? -dt / c.wind : dt / c.recover), 0, 1);
       s.fear = Math.max(0, s.fear - dt / 13);
       if (s.hunger >= 1) s.health -= dt / c.wastingTime; else s.health = Math.min(1, s.health + dt / 500);
@@ -209,8 +214,9 @@
       if (this.tipOver(s, place, dt)) return;
 
       if (P.mode === 'rest') {
-        if (this.court(s, dt)) return;
+        if (this.court(s, dt) || this.practise(s, dt)) return;
         s.why = 'rest';
+        if (s.wet > 0.35 && this.sky.rain < 0.08 && this.idles(s, dt)) return;
         const x = P.den[0] + s.slot[0], y = P.den[1] + s.slot[1];
         if (s.act === 'sleep' && Math.hypot(x - s.x, y - s.y) < 60) this.halt(s, dt);
         else s.act = place(x, y, c.speed, 20) ? 'sleep' : 'walk';
@@ -235,7 +241,7 @@
         const d = dist(s, p), ahead = clamp(d / c.sprint, 0, 2.2) * (index % 2 ? 1.35 : 0.8); // one follows, one cuts it off
         s.act = 'chase';
         place(p.x + Math.cos(p.a) * p.v * ahead, p.y + Math.sin(p.a) * p.v * ahead, s.wind > 0.05 ? c.sprint : c.speed, 5);
-        if (d < c.grip * (0.6 + 0.4 * p.size) + 8) { p.held = t; p.heldBy = this.tribes.p; p.fear = 1; p.health -= (c.bite * s.size * dt) / (0.35 + 0.65 * p.size); s.v *= 0.9; s.act = 'bite'; }
+        if (d < c.grip * (0.6 + 0.4 * p.size) + 8) { p.held = t; p.heldBy = this.tribes.p; p.biter = s.id; p.fear = 1; p.health -= (c.bite * s.size * dt) / (0.35 + 0.65 * p.size); s.v *= 0.9; s.act = 'bite'; }
       } else if (P.mode === 'pant') { this.halt(s, dt); s.act = 'pant'; s.why = 'rest'; }
       else if (P.mode === 'feed') {
         const b = this.bodies.find((o) => o.id === P.body);
@@ -259,6 +265,7 @@
     },
     driveOff(s, harm) {
       if (s.fear < 0.5) this.tell('struck', s);
+      if (s.fear < 0.5 && this.rng.next() < 0.3) this.hurt(s, this.rng.next() < 0.4 ? 'limp' : 'scar');
       s.fear = 1; s.health -= harm * 0.5; s.v *= 0.4;
     },
     packAte(body) { const P = this.pack; P.body = body.id; this.recall(body.x, body.y, 0.7); this.setPack('feed', 300); for (const s of this.stalkers) s.fear = 0; },

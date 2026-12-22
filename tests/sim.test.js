@@ -71,12 +71,12 @@ test('hunger makes hunters hunt, and the hunted live on', () => {
 test('the herd runs from what it sees coming', () => {
   const ran = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
     const s = run(new H.Sim(seed), 30);
-    let fled = false;
-    for (let i = 0; i < 1800 * 10 && !fled; i++) { s.step(); fled = s.events.some((e) => e.type === 'flee'); s.events.length = 0; }
+    let fled = null;
+    for (let i = 0; i < 1800 * 10 && !fled; i++) { s.step(); fled = s.events.find((e) => e.type === 'flee'); s.events.length = 0; }
     assert.ok(fled, `seed ${seed}: they never ran`);
-    const x = s.herd.cx, y = s.herd.cy;
+    const i = s.nearHerd(fled.x, fled.y), h = () => s.herdAt(i).herd, x = h().cx, y = h().cy; // either herd may be the one running
     run(s, 8);
-    return Math.hypot(s.herd.cx - x, s.herd.cy - y);
+    return Math.hypot(h().cx - x, h().cy - y);
   }).sort((a, b) => a - b);
   assert.ok(ran[4] > 120, `${ran}`); // in a calm 8 seconds the middle value is about 40
 });

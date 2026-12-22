@@ -32,7 +32,7 @@
     },
     addPicker(x, y, age = 0) {
       const r = this.rng, c = C.picker, p = Object.assign(this.mover('picker', x, y, r.next() * TAU), { id: this.nextId++, age, life: Math.max(age + 800, r.pair(c.lifespan)), build: r.range(0.88, 1.12), size: 1, hunger: r.range(0.2, 0.5), health: 1, fear: 0, act: 'stand', why: 'rest', plan: 'roost', goal: null, until: this.now + r.range(5, 40), body: 0, bone: false, nerve: r.next() });
-      p.size = p.build * lerp(0.5, 1, smooth(0, c.grownAt, age)); this.pickers.push(p); return p;
+      p.size = p.build * lerp(0.5, 1, smooth(0, c.grownAt, age)); this.pickers.push(p); return this.become(p, this.newTraits());
     },
     updatePickers(dt) {
       const L = this.pickers, c = C.picker, t = this.now, r = this.rng;
@@ -117,6 +117,7 @@
         u.taken++; u.hunger = Math.max(0, u.hunger - 0.3 - 0.6 * (o.size || 0.3)); const L = { grazer: this.grazers, stalker: null, skitter: this.skitters, picker: this.pickers }[o.kind];
         if (o.kind === 'stalker') { for (let i = 0; i < 2; i++) { const S = this.packAt_(i).stalkers, k = S.indexOf(o); if (k >= 0) S.splice(k, 1); } } else L.splice(L.indexOf(o), 1);
         if (o.kind === 'grazer') this.mourn = { x: o.x, y: o.y, body: 0, water: true, begun: false, killed: true, notBefore: this.now + 30, giveUp: this.now + 420, until: 0, child: o.mother, count: this.grazers.length };
+        if (o.kind === 'grazer') { this.bereave(o, 0); this.missing = { id: o.id, traits: { ...o.traits }, tribe: this.tribes.h, at: this.now, size: o.size, scars: o.scars || 0 }; }
         this.tell('taken', { x: o.x, y: o.y, id: o.id });
       }
       if (o.kind === 'grazer') this.turnHerd(0);

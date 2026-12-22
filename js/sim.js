@@ -15,10 +15,10 @@
     picker: HULL | WATER | EDGE,
     vesper: HULL | WATER | EDGE,
   };
-  const SAVE_VERSION = 6;
+  const SAVE_VERSION = 7;
   // Everything that is remembered. Lists of small numbers are packed further down.
-  const KEEP = ['step_', 'nextId', 'bodies', 'mourn', 'linger', 'blooms', 'strangersAt', 'leftPlaces', 'herd', 'grazers', 'stalkers', 'skitters', 'burrows', 'pack', 'packAt', 'mimic', 'last', 'pulse', 'hush', 'sky', 'pooled', 'water', 'lake', 'love', 'brimmers', 'brimmersAt', 'garden', 'fire', 'flow', 'frost', 'yearShift', 'tribes', 'pickers', 'pickersAt', 'nest', 'under', 'sail', 'vesper', 'hatch', 'delvers', 'midges', 'riders', 'rained'];
-  const PACKED = ['wear', 'soil', 'sort', 'burnt'];
+  const KEEP = ['step_', 'nextId', 'bodies', 'mourn', 'linger', 'blooms', 'strangersAt', 'leftPlaces', 'herd', 'grazers', 'stalkers', 'skitters', 'burrows', 'pack', 'packAt', 'mimic', 'last', 'pulse', 'hush', 'sky', 'pooled', 'water', 'lake', 'love', 'brimmers', 'brimmersAt', 'garden', 'fire', 'flow', 'frost', 'yearShift', 'tribes', 'pickers', 'pickersAt', 'nest', 'under', 'sail', 'vesper', 'hatch', 'delvers', 'midges', 'riders', 'rained', 'relics', 'grave', 'dens', 'moved', 'lakes', 'fallen', 'year', 'missing', 'lanterns', 'lampFor', 'rare', 'upAt', 'lookedUp', 'oldOnes'];
+  const PACKED = ['wear', 'soil', 'sort', 'burnt', 'ruts'];
   H.keep = KEEP;
 
   class Sim {
@@ -37,6 +37,10 @@
       if (!this.love) this.beginYoung();
       if (!this.tribes) this.beginTribes();
       if (!this.pickers) this.beginWild();
+      for (const c of this.creatures()) if (!c.traits && c.kind !== 'mimic' && c.kind !== 'last') this.become(c, this.newTraits());
+      if (!this.relics) this.beginAges();
+      this.settleAges();
+      if (!this.lanterns) this.beginUnease();
       this.refreshWater();
     }
 
@@ -114,7 +118,7 @@
       });
       this.setSize(g);
       this.grazers.push(g);
-      return g;
+      return this.become(g, this.newTraits());
     }
     newSlot() { const a = this.rng.next() * TAU, d = Math.sqrt(this.rng.next()) * C.grazer.herdRadius + 12; return [Math.cos(a) * d, Math.sin(a) * d]; }
     setSize(g) { g.size = g.build * lerp(C.grazer.calfSize, 1, smooth(0, C.grazer.grownAt, g.age)); }
@@ -170,7 +174,7 @@
     get now() { return this.step_ * C.time.step; }
     get dayPhase() { return (this.now / C.time.day + C.time.startPhase) % 1; }
     // The cold part of the year is dark at both ends of the day.
-    get light() { const k = this.season.cold, d = this.dayPhase; return smooth(0.1 + 0.07 * k, 0.3 + 0.07 * k, d) * (1 - smooth(0.72 - 0.08 * k, 0.92 - 0.1 * k, d)) * (1 - 0.3 * k); }
+    get light() { const k = this.season.cold, d = this.dayPhase; return smooth(0.1 + 0.07 * k, 0.3 + 0.07 * k, d) * (1 - smooth(0.72 - 0.08 * k, 0.92 - 0.1 * k, d)) * (1 - 0.3 * k) * (1 - 0.97 * this.eclipse()); }
     get hushed() { return this.now < this.hush.end; }
     get pulseAge() { return this.now - this.pulse.start; }
 
@@ -188,7 +192,8 @@
       this.updateWater(dt);
       const was = (c) => { c.px = c.x; c.py = c.y; c.pa = c.a; };
       this.creatures().forEach(was); was(this.herd.guide); was(this.herdAt(1).herd.guide);
-      this.omens();
+      this.omens(); this.updateUnease(dt); this.updateAges();
+      if (this.procession(dt)) { this.spread(); this.ground(dt); return; }
       this.stepTribes(dt);
       this.updateBrimmers(dt);
       this.youngTribes();
@@ -239,7 +244,7 @@
       } else c.path = c.pathG = null;
       const err = angDiff(Math.atan2(ty - c.y, tx - c.x), c.a);
       c.a += clamp(err, -S.turn * dt, S.turn * dt);
-      const want = speed * this.footing(c) * clamp(Math.cos(err), 0.12, 1) * clamp(far / (stop * 3.5), 0.3, 1);
+      const want = speed * (c.gait || 1) * this.footing(c) * clamp(Math.cos(err), 0.12, 1) * clamp(far / (stop * 3.5), 0.3, 1);
       c.v += (want - c.v) * Math.min(1, S.accel * dt);
       this.advance(c, dt);
       return false;
@@ -305,6 +310,7 @@
       if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return;
       const W = this.wear, k = j * n + i;
       W[k] = Math.min(1, W[k] + amount * (1 - fx) * (1 - fy)); W[k + 1] = Math.min(1, W[k + 1] + amount * fx * (1 - fy));
+      if (this.ruts) { this.rut(k + (fx > 0.5 ? 1 : 0) + (fy > 0.5 ? n : 0), amount); if (this.trail) { const q = this.world.cellOf(x, y); this.trail[q] = Math.min(1, this.trail[q] + amount * 0.01); } }
       W[k + n] = Math.min(1, W[k + n] + amount * (1 - fx) * fy); W[k + n + 1] = Math.min(1, W[k + n + 1] + amount * fx * fy);
     }
 
@@ -322,7 +328,7 @@
         const b = this.bodies[i];
         if (b.eatenAt === undefined || this.now - b.eatenAt > 20) b.sink += slow / C.bodies.sinkTime;
         if (b.sink >= 1) {
-          this.bodies.splice(i, 1); this.feedSoil(b.x, b.y, 0.5 * b.size);
+          this.bodies.splice(i, 1); this.feedSoil(b.x, b.y, 0.5 * b.size); if (!b.picked) this.relic(b);
           for (let k = 0; k < C.plants.bloomPerBody; k++) {
             const a = r.next() * TAU, d = Math.sqrt(r.next()) * 34 * b.size;
             this.blooms.push({ x: b.x + Math.cos(a) * d, y: b.y + Math.sin(a) * d, born: this.now + k * 9, size: r.range(0.7, 1.25), kind: r.int(8) });
@@ -342,13 +348,13 @@
       return JSON.stringify(out, (k, v) => (k === 'growth' ? v.map((x) => Math.round(x * 1e4) / 1e4) : v));
     }
     restore(d) {
-      const { version, seed, rng, growth, wear, soil, sort, burnt, ...rest } = d, w = this.world;
+      const { version, seed, rng, growth, wear, soil, sort, burnt, ruts, ...rest } = d, w = this.world;
       Object.assign(this, rest);
       this.rng = new Rng(rng);
       const open = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0)), part = (t) => Float32Array.from(open(t), (v) => v / 255);
       // An older world may have had a few more plants, where any lake can now stand.
       const same = growth.length === w.plants.length; this.growth = same ? growth : w.plants.map((p) => p.start);
-      this.wearN = Math.ceil(w.size / C.world.wearCell); this.wear = part(wear);
+      this.wearN = Math.ceil(w.size / C.world.wearCell); this.wear = part(wear); if (ruts) this.ruts = part(ruts);
       this.updateSeason();
       if (!soil || !same) { this.beginFlora(); this.flow = this.frost = 0; } else { this.soilBase(); this.soil = part(soil); this.sort = open(sort); this.burnt = part(burnt); }
     }

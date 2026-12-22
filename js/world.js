@@ -437,8 +437,8 @@
           const k = ny * n + nx;
           if (nav[k] & mask || done[k]) continue;
           if (dx && dy && (nav[y * n + nx] & mask || nav[ny * n + x] & mask)) continue;
-          const cost = g[cur] + (dx && dy ? 1.414 : 1);
-          if (cost < g[k]) { g[k] = cost; from[k] = cur; push([cost + Math.hypot(nx - gx, ny - gy), k]); }
+          const cost = g[cur] + (dx && dy ? 1.414 : 1) * (this.trail ? 1 - 0.3 * Math.min(1, this.trail[k] * 2) : 1); // an old path is worth a detour
+          if (cost < g[k]) { g[k] = cost; from[k] = cur; push([cost + Math.hypot(nx - gx, ny - gy) * 0.75, k]); }
         }
       }
       if (from[goal] < 0) return null;

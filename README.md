@@ -9,7 +9,7 @@ Open `index.html` in a browser. There is nothing to install or build.
 - Leave it alone and the camera wanders by itself.
 - Drag to pan, scroll or pinch to zoom, click a creature to follow it. After 10 seconds idle the camera takes over again.
 - Sound starts with the first click or touch, because browsers require one. The small ring in the corner turns it off and on.
-- The world is saved in the browser. When you come back it first lives through the time you were away, up to two hours.
+- The world is saved in the browser. When you come back it first lives through the last fifteen minutes you were away, which takes a few seconds. Anything before that passes in lives instead of steps: the old die, their descendants stand where they stood, bones gather, lakes shift, the forest has moved.
 - `index.html?new` starts another world and forgets the last one. `?seed=123` opens a particular one.
 
 ## Maps
@@ -36,7 +36,26 @@ Nothing acts at random. Every creature has needs, senses and a memory, and does 
 | Skitters | Plants | Everything larger | How far it is to the nearest hole |
 | Brimmers | Wellroot, which only grows where they pour | Stalkers | The sky. They have a bowl for a back. When clouds come they spread out under open sky, fill up, walk in file to an empty lake, and fill it, one bowl at a time. When it is full they look for another. They close when hunted, feed their young first, and do not pass their dead without pouring |
 | The last one | Plants, water | Nothing | Whether anyone will answer |
+| Pickers | The dead, and scraps | Stalkers, a little | Who has just eaten, and how close they can get |
+| Hatchlings, delvers, midges, riders | Rain pools, soil, warmth, ticks | Most things | Very little, very fast |
+| What lives in the water | Whoever drinks last | Dry years | Ripples |
+| What passes over | Unknown | | Its shadow is all there is to see |
+| What only comes at night | Night plants | Light | |
 | Something else | | | |
+
+There are two herds and two packs, with borders between them.
+
+## No two alike
+
+Size, speed, bravery and markings are passed on, with small changes, so a herd slowly becomes what its land asks for. Each has a friend, sometimes a grudge, scars that stay, a limp or a missing leg. The herd follows one leader and knows what that one knows; the young learn the way by walking it, and what nobody was shown is lost. They play, groom, yawn, stretch, and shake off the rain. The numbers are in `selves` in `js/config.js`.
+
+## The land
+
+High and low ground, streams, soil that wears out and recovers, bitter plants and night plants, fire, and four seasons with a lean one at the end. Paths wear in over generations and are easier to walk. Bones stay for years. There is a place the herds go back to. Dens are inherited. Every year the lakes shift a little inside their old beds, and the dead thing may lose a rib. The numbers are in `ages`.
+
+## Rarely
+
+Lights gather over whatever is about to die. The forest moves, but never while a creature or the camera is near enough to see. A few times in a long evening something happens to everyone at once. None of it is explained. The numbers are in `unease`.
 
 ## Weather
 
@@ -59,12 +78,15 @@ Nothing is born in bad times. Grazers, brimmers and stalkers must be fed, health
 | `js/world.js` | The land: the dead thing, water, forest, plants, pathfinding. Follows from the seed alone |
 | `js/sim.js` | Time, movement, plants, omens, saving. Knows nothing about camera, drawing or sound |
 | `js/weather.js` | The sky, and what it does to sight and scent |
-| `js/life/*.js` | One file per kind of creature: what it needs, senses and decides |
+| `js/season.js`, `js/flora.js`, `js/water.js` | The year, soil, fire, footing; plants; lakes |
+| `js/tribes.js` | Two herds and two packs, and what happens where they meet |
+| `js/ages.js` | Paths, bones, dens, the slow changes, the creeping forest, long absences |
+| `js/life/*.js` | One file per kind of creature: what it needs, senses and decides. `selves.js` is what makes each one different, `unease.js` the rare and unexplained |
 | `js/camera.js` | What to look at, and how to get there |
 | `js/rig.js` | Walking: feet, spine, neck. Only for show |
 | `js/ink.js`, `js/art.js` | The pen, and every drawing, made once at the start |
 | `js/land.js` | The ground, painted in pieces and reused |
-| `js/render.js` | Puts the drawings together, every frame |
+| `js/render.js` | Puts the drawings together, every frame. `scene.js`, `bestiary.js` and `looks.js` add land, small life, and markings, light and relics |
 | `js/sound.js` | Wind, voices, the pulse, made with Web Audio |
 | `js/testing.js` | The panel for speeding up time, while `time.controls` is on |
 | `js/main.js` | The loop, input, saving |
@@ -77,7 +99,7 @@ Add `?test` to the address to use a separate saved world instead (`?test&new` fo
 
 When testing is over, set `time.controls` to `false` in `js/config.js`. The panel then only appears with `?test`.
 
-The panel's "rain" button brings clouds, and then rain.
+The panel's "rain" button brings clouds, and then rain. "rare event" brings one of the rare things, a different one each time.
 
 ## Tests
 
@@ -93,7 +115,3 @@ node tests/tag.js
 ```
 
 It renews the `?v=` tag on the links in `index.html`, so browsers load the new files at once instead of ones they kept.
-
-## Not here yet
-
-Lanterns, and the forest that moves when nothing is looking. The forest is there, but it stands still.

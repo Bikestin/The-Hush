@@ -12,7 +12,8 @@
       L.hunger = Math.min(1, L.hunger + dt / c.hungerTime); L.thirst = Math.min(1, L.thirst + dt / c.thirstTime);
       L.lonely = clamp(L.lonely + (dt / c.lonelyTime) * (near ? 0.35 : 1), 0, 1); // the herd is not its kind, but it is something
       if (p >= 0 && p < C.pulse.look + 4) { L.act = 'look'; this.halt(L, dt); this.face(L, w.deadCentre.x, w.deadCentre.y, dt, 1.5); return; }
-      if (this.hushed) { this.halt(L, dt); L.act = 'still'; return; }
+      if (this.hushed || this.below) { this.halt(L, dt); L.act = this.below ? 'listen' : 'still'; return; }
+      if (this.findsKin(L, dt)) return;
       if (this.dodgeFire(L, dt, c.speed * 2)) { L.goal = null; L.state = 'roam'; L.pause = 0; return; }
 
       if (L.state === 'raise' || L.state === 'listen') {
@@ -30,6 +31,7 @@
           if (L.toward) this.face(L, L.toward[0], L.toward[1], dt);
           if (t > L.until) {
             L.lonely = L.toward ? 0.35 : 0;
+            L.hope = clamp((L.hope ?? 1) - (L.toward ? 0 : C.unease.hopeLost), 0, 1); // one more time, nothing
             if (L.toward) { L.heardAt = L.toward; L.why = 'company'; L.goal = L.toward; L.state = 'hope'; L.until = t + 30 + (1.5 * Math.hypot(L.goal[0] - L.x, L.goal[1] - L.y)) / c.speed; } else L.state = 'roam';
           }
         }
@@ -37,7 +39,7 @@
       }
       if (L.state === 'hope') { // something answered
         L.act = 'walk';
-        if (this.go(L, L.goal[0], L.goal[1], c.speed * 1.35, dt, 90) || t > L.until) { L.state = 'alone'; L.until = t + c.waitAtAnswer; } // there, or as near as it can get
+        if (this.go(L, L.goal[0], L.goal[1], c.speed * 1.35, dt, 90) || t > L.until) { L.state = 'alone'; L.until = t + c.waitAtAnswer; L.hope = Math.max(0, L.hope - 0.2); } // there, or as near as it can get
         return;
       }
       if (L.state === 'alone') { // nothing is here
@@ -45,7 +47,10 @@
         if (t > L.until) this.startCall();
         return;
       }
-      if (L.lonely >= 1 || (L.callAt && t > L.callAt)) { L.callAt = 0; this.startCall(); return; }
+      if (near) L.hope = Math.min(1, (L.hope ?? 1) + dt / 2400);
+      if (L.hope <= 0 && !L.quiet) { L.quiet = t + this.rng.range(1500, 3200); this.tell('silence', L); } // it has stopped calling
+      if (L.quiet && t > L.quiet) { L.quiet = 0; L.hope = 0.5; }
+      if (!L.quiet && (L.lonely >= 1 || (L.callAt && t > L.callAt))) { L.callAt = 0; this.startCall(); return; }
       if (L.state === 'rest') {
         this.halt(L, dt); L.act = 'sleep'; L.why = 'rest';
         if (this.light > c.restAt) { L.state = 'roam'; L.goal = null; }
@@ -79,7 +84,7 @@
         for (let i = 0; i < 14; i++) { const f = this.farPlace(L, 260), s = this.foodNear(f.x, f.y, C.last.reach) - Math.hypot(f.x - L.x, f.y - L.y) / 90; if (s > bs) { bs = s; best = f; } }
         return [best.x, best.y];
       }
-      const k = r.next();
+      const k = r.next(), old = this.oldOnes && this.oldOnes.filter((o) => !o.found || r.next() < 0.3); if (old && old.length && r.next() < 0.22) { const o = r.pick(old), a = Math.atan2(L.y - o.y, L.x - o.x); return [o.x + Math.cos(a) * 190, o.y + Math.sin(a) * 190]; } // it smells something familiar
       if (k < 0.4 && this.grazers.length && h.cx !== undefined) { // near them, not among them
         const a = Math.atan2(L.y - h.cy, L.x - h.cx); return [h.cx + Math.cos(a) * 330, h.cy + Math.sin(a) * 330];
       }

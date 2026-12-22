@@ -40,7 +40,7 @@
       if (o.foot === undefined || (this.step_ + (o.id || 0)) % 8 === 0) {
         const w = this.world, bed = w.bed(o.x, o.y), run = this.flow > 0.1 && bed < S.width * (0.5 + 1.2 * this.flow), rise = w.high(o.x + Math.cos(o.a) * 40, o.y + Math.sin(o.a) * 40) - w.high(o.x, o.y);
         const big = o.kind === 'last' ? 0.3 : 1; o.mud = this.mudAt(o.x, o.y);
-        o.foot = (1 - (run ? 0.45 * this.flow : 0) * big) * (1 - 0.34 * o.mud * big) * clamp(1 - rise * 2.2, 0.8, 1.12) * (1 - 0.14 * (this.frost || 0) * big);
+        o.foot = (1 - (run ? 0.45 * this.flow : 0) * big) * (1 - 0.34 * o.mud * big) * clamp(1 - rise * 2.2, 0.8, 1.12) * (1 - 0.14 * (this.frost || 0) * big) * (1 + 0.1 * (this.trail ? Math.min(1, this.trail[w.cellOf(o.x, o.y)] * 2) : 0));
       }
       return o.foot;
     },

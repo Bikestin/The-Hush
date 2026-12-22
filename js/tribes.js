@@ -49,7 +49,7 @@
 
     stepTribes(dt) {
       const T = this.tribes;
-      for (let i = 0; i < 2; i++) { this.turnHerd(i); this.updateHerd(dt); for (let k = this.grazers.length - 1; k >= 0; k--) this.updateGrazer(this.grazers[k], k, dt); }
+      for (let i = 0; i < 2; i++) { this.turnHerd(i); this.selves(i); this.updateHerd(dt); for (let k = this.grazers.length - 1; k >= 0; k--) this.updateGrazer(this.grazers[k], k, dt); }
       this.turnHerd(0); this.updateSmall(dt);
       for (let i = 0; i < 2; i++) {
         this.turnPack(i); const P = this.pack, busy = P.mode === 'stalk' || P.mode === 'chase';

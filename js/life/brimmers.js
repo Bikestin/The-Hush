@@ -24,7 +24,7 @@
       });
       b.size = b.build * lerp(0.45, 1, smooth(0, c.grownAt, age));
       this.brimmers.push(b);
-      return b;
+      return this.become(b, this.newTraits());
     },
     // Nothing overhead, a fair way from the lake: where the most sky is.
     openGround(from) {

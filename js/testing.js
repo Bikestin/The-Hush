@@ -28,6 +28,7 @@
     wet.addEventListener('click', () => { sim.callRain(); wet.blur(); });
     box.insertBefore(wet, fold); box.insertBefore(more, fold); more.className = 'fold';
     const year = document.createElement('button'); year.textContent = 'next season'; year.className = 'fold'; year.addEventListener('click', () => { sim.nextSeason(); year.blur(); }); box.insertBefore(year, fold);
+    const odd = document.createElement('button'), kinds = ['eclipse', 'procession', 'ash', 'below']; let ki = 0; odd.textContent = 'rare event'; odd.className = 'fold'; odd.addEventListener('click', () => { sim.callRare(kinds[ki++ % 4]); odd.blur(); }); box.insertBefore(odd, fold);
     addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && SPEEDS[e.key] !== undefined) set(SPEEDS[e.key]); });
     document.body.append(box); set(1);
 

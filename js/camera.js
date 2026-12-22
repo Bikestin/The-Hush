@@ -52,13 +52,21 @@
       };
     }
 
+    // One life, from beginning to end. Between other things, it comes back to this one.
+    story() {
+      const s = this.sim, all = s.everyGrazer; let g = all.find((o) => o.id === this.star);
+      if (!g && this.star && s.mimic.as === this.star) return s.mimic.state === 'joined' ? s.mimic : null; // it came back, didn't it?
+      if (!g) { const child = all.filter((o) => o.mother === this.star), young = all.slice().sort((a, b) => a.age - b.age); g = child[0] || young[0]; this.star = g ? g.id : 0; }
+      if (!g || Math.random() < 0.55) return g; const near = [g.mother, g.friend, ...all.filter((o) => o.mother === g.id).map((o) => o.id)].map((id) => all.find((o) => o.id === id)).filter(Boolean); return near.length ? near[Math.floor(Math.random() * near.length)] : g;
+    }
     choose() {
       const s = this.sim, was = this.shot, options = [];
+      if (Math.random() < K.story && !(was && was.story)) { const g = this.story(); if (g && g.id !== was?.id) return this.shoot({ kind: 'follow', id: g.id, story: true }); }
       const add = (weight, shot) => { if (weight > 0) options.push([weight, shot]); };
       // Something was here. Stay with the place after it has gone.
       if (was && was.kind === 'follow' && Math.random() < 0.13) return this.shoot({ kind: 'empty', x: this.x, y: this.y });
       // One of the herd. If it has a visitor, the camera does not know the difference.
-      const herd = s.everyGrazer;
+      const herd = s.everyGrazer.slice();
       if (s.mimic.state === 'joined') herd.push(s.mimic);
       for (const g of herd) add((K.weight.grazer / herd.length) * (was?.id === g.id ? 0 : 1), { kind: 'follow', id: g.id });
       add(was?.id === s.last.id ? 0 : K.weight.last, { kind: 'follow', id: s.last.id });
@@ -113,11 +121,16 @@
       else if (e.type === 'left') this.queue.push({ in: 3, shot: { kind: 'empty', x: e.x, y: e.y, hold: 21, zoom: 1.2 } });
       else if (e.type === 'hunt') this.queue.push({ in: 0.2, urgent: true, shot: { kind: 'follow', id: e.prey, hold: 26, zoom: 1.05 } });
       else if (e.type === 'flee' || e.type === 'escape') this.queue.push({ in: 0.6, shot: { kind: 'herd', tribe: s.nearHerd(e.x, e.y), hold: 20, zoom: 0.8 } });
+      else if (e.type === 'upward') this.queue.push({ in: 0, urgent: true, shot: { kind: 'follow', id: e.id, hold: 15, zoom: 2.7 } });
+      else if (e.type === 'procession' || e.type === 'eclipse' || e.type === 'below') this.queue.push({ in: 1, urgent: true, shot: { kind: 'herd', tribe: s.nearHerd(e.x, e.y), hold: e.type === 'procession' ? 58 : 34, zoom: 0.72 } });
+      else if (e.type === 'visit' || e.type === 'crack') this.queue.push({ in: 1, shot: { kind: 'empty', x: e.x, y: e.y, hold: 30, zoom: 1.05 } });
+      else if (e.type === 'kin' || e.type === 'silence') this.queue.push({ in: 1, shot: { kind: 'follow', id: s.last.id, hold: 46 } });
+      else if (e.type === 'play' || e.type === 'leaves' || e.type === 'returned') this.queue.push({ in: 0.4, shot: { kind: 'follow', id: e.id, hold: 18 } });
       else if (e.type === 'eyes' || e.type === 'taken') this.queue.push({ in: 0.2, urgent: e.type === 'taken', shot: { kind: 'empty', x: e.x, y: e.y, hold: 20, zoom: 1.35 } });
       else if (e.type === 'standoff' || e.type === 'brawl' || e.type === 'hatch' || e.type === 'found') this.queue.push({ in: 0.5, shot: { kind: 'empty', x: e.x, y: e.y, hold: 24, zoom: e.type === 'hatch' ? 1.9 : 0.95 } });
       else if (e.type === 'sail') this.queue.push({ in: 9, shot: { kind: 'follow', id: e.id, hold: 13 } });
       else if (e.type === 'rise') this.queue.push({ in: 0.2, shot: { kind: 'follow', id: e.id, hold: 34 } });
-      else if (e.type === 'stalk') { const o = s.everyStalker.sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0]; if (o) this.queue.push({ in: 2, shot: { kind: 'follow', id: o.id, hold: 45, zoom: 1.1 } }); }
+      else if (e.type === 'stalk') { const o = s.everyStalker.slice().sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0]; if (o) this.queue.push({ in: 2, shot: { kind: 'follow', id: o.id, hold: 45, zoom: 1.1 } }); }
       else if (e.type === 'rain') { const o = s.brimmers[Math.floor(Math.random() * s.brimmers.length)]; if (o) this.queue.push({ in: 9, shot: { kind: 'follow', id: o.id, hold: 36, zoom: 1.25 } }); }
       else if (e.type === 'pour' || e.type === 'ate') this.queue.push({ in: 0.5, shot: { kind: 'follow', id: e.id, hold: 22, zoom: 1.7 } });
       else if (e.type === 'court' || e.type === 'feast') this.queue.push({ in: 0.8, shot: { kind: 'follow', id: e.id, hold: 24, zoom: e.type === 'court' ? 1.7 : 2 } });
