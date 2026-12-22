@@ -21,6 +21,7 @@
     catchUpLimit: 2 * 3600, // longest absence that is lived through
     catchUpBudgetMs: 24,  // work per frame while catching up
     saveEvery: 40,
+    controls: true,       // the speed panel. Set to false when testing is over; ?test still shows it
     blink: 120,           // absences up to this long pass without the dark
   },
 

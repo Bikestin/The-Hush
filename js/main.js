@@ -60,7 +60,7 @@
   // ---- the loop ----------------------------------------------------------------------
   let then = performance.now(), bank = 0, dark = 1, wasBehind = false;
   const foot = (x, y, size, kind) => sound.foot(x, y, size, kind, cam);
-  const silent = () => {}, panel = testing && H.testPanel ? H.testPanel(sim, pen) : null;
+  const silent = () => {}, panel = (testing || T.controls) && H.testPanel ? H.testPanel(sim, pen) : null;
   function frame(now) {
     requestAnimationFrame(frame);
     let dt = Math.max(0, now - then) / 1000; then = now; // the first frame can be dated before the page

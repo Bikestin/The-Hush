@@ -38,12 +38,16 @@ Nothing acts at random. Every creature has needs, senses and a memory, and does 
 | `js/land.js` | The ground, painted in pieces and reused |
 | `js/render.js` | Puts the drawings together, every frame |
 | `js/sound.js` | Wind, voices, the pulse, made with Web Audio |
-| `js/testing.js` | The panel for speeding up time, only with `?test` |
+| `js/testing.js` | The panel for speeding up time, while `time.controls` is on |
 | `js/main.js` | The loop, input, saving |
 
 ## Testing with faster time
 
-Add `?test` to the address (`?test&new` for a new world). A small panel appears: pause, 1, 5, 20 or 100 times normal speed. Keys `0` to `4` do the same. It uses its own saved world, so the real one is untouched. Without `?test` none of it exists.
+The panel at the bottom left pauses time or runs it at 1, 5, 20 or 100 times normal speed. Keys `0` to `4` do the same. "hide" folds it down to one button. It hurries the world you are in, which is then saved that way.
+
+Add `?test` to the address to use a separate saved world instead (`?test&new` for a fresh one).
+
+When testing is over, set `time.controls` to `false` in `js/config.js`. The panel then only appears with `?test`.
 
 ## Tests
 

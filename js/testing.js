@@ -1,11 +1,16 @@
-// Only with ?test in the address: hurry time along, and see how things stand.
+// For testing: hurry time along, and see how things stand.
+// Shown while time.controls is true in config.js, or with ?test in the address.
 (() => {
   const H = (globalThis.HUSH ||= {});
   const SPEEDS = [0, 1, 5, 20, 100];
 
   H.testPanel = (sim, pen) => {
     const box = document.createElement('div'), row = document.createElement('div'), info = document.createElement('div');
-    box.id = 'testing'; box.append(row, info);
+    const fold = document.createElement('button'), FOLD = 'hush.panel.folded';
+    box.id = 'testing'; box.append(row, info, fold); fold.className = 'fold';
+    const setFold = (on) => { box.classList.toggle('folded', on); fold.textContent = on ? 'speed' : 'hide'; fold.setAttribute('aria-expanded', !on); try { localStorage.setItem(FOLD, on ? 1 : 0); } catch { /* fine */ } };
+    fold.addEventListener('click', () => { setFold(!box.classList.contains('folded')); fold.blur(); });
+    let was = false; try { was = localStorage.getItem(FOLD) === '1'; } catch { /* fine */ } setFold(was);
     const self = { pace: 1, update };
     const set = (n) => { self.pace = n; for (const b of row.children) b.setAttribute('aria-pressed', Number(b.dataset.n) === n); };
     for (const n of SPEEDS) {
