@@ -1,4 +1,5 @@
 // All of it is made here, from noise and slow oscillators.
+// Voices sit between 200 and 1200 Hz so that a phone or a laptop can speak them.
 (() => {
   const H = (globalThis.HUSH ||= {});
   const { clamp, smooth } = H.util;
@@ -6,44 +7,51 @@
   const rnd = (a, b) => a + (b - a) * Math.random();
 
   class Sound {
-    constructor() { this.on = false; this.silence = 0; this.nextSilence = rnd(...S.windSilence); }
+    // A context may be handed in, to listen without ears (see tests/sound.js).
+    constructor(ctx = null) { this.given = ctx; this.on = !!ctx; this.silence = 0; this.nextSilence = rnd(...S.windSilence); this.last = {}; this.chirpIn = 5; }
 
     start() {
       if (this.ctx) return;
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-      if (!AC) return;
-      const c = (this.ctx = new AC());
-      this.master = c.createGain(); this.master.gain.value = 0;
-      const squash = c.createDynamicsCompressor(); squash.threshold.value = -16; squash.ratio.value = 5;
+      if (!AC && !this.given) return;
+      const c = (this.ctx = this.given || new AC());
+      this.master = c.createGain(); this.master.gain.value = this.given ? S.master : 0;
+      const squash = c.createDynamicsCompressor(); squash.threshold.value = -14; squash.ratio.value = 4; squash.attack.value = 0.01; squash.release.value = 0.4;
       this.master.connect(squash); squash.connect(c.destination);
 
       // A very large empty place.
-      const len = c.sampleRate * 6, ir = c.createBuffer(2, len, c.sampleRate);
+      const len = Math.floor(c.sampleRate * 4), ir = c.createBuffer(2, len, c.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
         const d = ir.getChannelData(ch); let low = 0;
         for (let i = 0; i < len; i++) {
-          const t = i / len, k = 0.5 - 0.42 * t; // it darkens as it fades
-          low += (Math.random() * 2 - 1 - low) * k * k;
-          d[i] = low * Math.pow(1 - t, 2.6) * Math.min(1, i / 900);
+          const t = i / len;
+          low += (Math.random() * 2 - 1 - low) * (0.5 - 0.4 * t); // it darkens as it fades
+          d[i] = low * Math.pow(1 - t, 3) * Math.min(1, i / 700);
         }
       }
       this.space = c.createConvolver(); this.space.buffer = ir;
       this.world = c.createGain(); this.world.connect(this.master);
-      const wet = c.createGain(); wet.gain.value = 1.5; this.space.connect(wet); wet.connect(this.world);
+      const wet = c.createGain(); wet.gain.value = 1.3; this.space.connect(wet); wet.connect(this.world);
 
-      // Wind: one long loop of noise, heard through two wandering filters.
-      const nl = c.sampleRate * 8, nb = (this.noise = c.createBuffer(1, nl, c.sampleRate)), nd = nb.getChannelData(0);
-      let b = 0;
-      for (let i = 0; i < nl; i++) { b = b * 0.985 + (Math.random() * 2 - 1) * 0.12; nd[i] = b; }
-      for (let i = 0; i < 4000; i++) { const k = i / 4000; nd[i] = nd[i] * Math.sqrt(k) + nd[nl - 4000 + i] * Math.sqrt(1 - k); }
+      // One long loop of soft noise for the wind, feet and clicks
+      const nl = c.sampleRate * 8, nb = (this.noise = c.createBuffer(1, nl, c.sampleRate)), nd = nb.getChannelData(0), join = 4000;
+      let a = 0, b = 0;
+      for (let i = 0; i < nl; i++) { const w = Math.random() * 2 - 1; a = a * 0.96 + w * 0.12; b = b * 0.7 + w * 0.12; nd[i] = a + b; }
+      for (let i = 0; i < join; i++) { const k = i / join; nd[i] = nd[i] * Math.sqrt(k) + nd[nl - join + i] * Math.sqrt(1 - k); }
+
+      // Wind: a body, and two hollow whistles that wander past each other
       this.wind = c.createGain(); this.wind.gain.value = 0; this.wind.connect(this.master);
-      this.gusts = [[210, 0.8, -0.5], [520, 3.5, 0.5]].map(([f, q, pan], i) => {
-        const src = c.createBufferSource(); src.buffer = nb; src.loop = true; src.loopEnd = (nl - 4000) / c.sampleRate; src.playbackRate.value = i ? 1.13 : 0.8;
-        const fl = c.createBiquadFilter(); fl.type = i ? 'bandpass' : 'lowpass'; fl.frequency.value = f; fl.Q.value = q;
-        const g = c.createGain(); g.gain.value = i ? 0.5 : 1;
+      this.gusts = [[330, 0.7, -0.3, 1], [470, 14, 0.6, 1.5], [710, 18, -0.6, 1.2]].map(([f, q, pan, amp], i) => {
+        const src = c.createBufferSource(); src.buffer = nb; src.loop = true; src.loopEnd = (nl - join) / c.sampleRate; src.playbackRate.value = 0.9 + i * 0.13;
+        const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q;
+        const g = c.createGain(); g.gain.value = amp;
         src.connect(fl); fl.connect(g); this.to(g, this.wind, pan); src.start(0, Math.random() * 6);
-        return { fl, g, f, i };
+        return { fl, g, f, i, amp };
       });
+
+      // Something very large, breathing, or not
+      this.drone = c.createGain(); this.drone.gain.value = 0; this.drone.connect(this.master);
+      for (const [hz, amp] of [[110, 0.7], [165.6, 0.5], [219, 0.5], [261, 0.28], [331.5, 0.16]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = hz; g.gain.value = amp; o.connect(g); g.connect(this.drone); o.start(); }
       this.time = 0;
     }
 
@@ -55,9 +63,10 @@
     toggle(on = !this.on) {
       this.on = on;
       if (on) { this.start(); this.ctx?.resume(); }
-      if (this.ctx) this.master.gain.setTargetAtTime(on ? S.master : 0, this.ctx.currentTime, on ? 1.6 : 0.25);
+      if (this.ctx) this.master.gain.setTargetAtTime(on ? S.master : 0, this.ctx.currentTime, on ? 0.8 : 0.25);
     }
     sleep(hidden) { if (this.ctx && this.on) hidden ? this.ctx.suspend() : this.ctx.resume(); }
+    get ready() { return this.ctx && this.on && (this.given || this.ctx.state === 'running'); }
 
     // How near is it to what we are looking at?
     where(e, cam) {
@@ -65,7 +74,7 @@
       return { near: 1 / (1 + ((d + high) / S.earshot) ** 2), pan: clamp(dx / 1400, -0.85, 0.85) };
     }
 
-    update(dt, sim) {
+    update(dt, sim, cam) {
       if (!this.ctx || !this.on) return;
       this.time += dt;
       const now = this.ctx.currentTime, t = this.time;
@@ -73,71 +82,132 @@
       this.nextSilence -= dt;
       if (this.nextSilence < 0) { this.silence = rnd(...S.windSilenceLength); this.nextSilence = this.silence + rnd(...S.windSilence); }
       this.silence -= dt;
-      const p = sim.pulseAge, stopped = sim.hushed || (p > 0.7 && p < 9);
-      const gust = 0.62 + 0.38 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 1);
-      this.wind.gain.setTargetAtTime(stopped ? 0 : this.silence > 0 ? S.wind * 0.06 : S.wind * gust, now, stopped ? 0.12 : 3);
-      this.world.gain.setTargetAtTime(sim.hushed ? 0 : 1, now, sim.hushed ? 0.1 : 1.2);
-      for (const g of this.gusts) {
-        g.fl.frequency.setTargetAtTime(g.f * (1 + 0.4 * Math.sin(t * (0.09 + g.i * 0.05) + g.i * 2)), now, 1);
-        if (g.i) g.g.gain.setTargetAtTime(0.1 + 0.5 * smooth(0.1, 1, Math.sin(t * 0.13) * Math.sin(t * 0.047)), now, 2);
+      // Setting a dozen targets every frame costs more than it is worth.
+      if ((this.wait = (this.wait || 0) - dt) < 0) {
+        this.wait = 0.12;
+        const p = sim.pulseAge, stopped = sim.hushed || (p > 0.7 && p < 9), quiet = this.silence > 0;
+        const gust = 0.66 + 0.34 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 1);
+        this.wind.gain.setTargetAtTime(stopped ? 0 : quiet ? S.wind * 0.05 : S.wind * gust, now, stopped ? 0.12 : 2);
+        this.drone.gain.setTargetAtTime(stopped || quiet ? 0 : S.drone * (0.35 + 0.65 * smooth(-0.4, 1, Math.sin(t * 0.42))) * (1.25 - 0.5 * sim.light), now, stopped ? 0.15 : 1.2);
+        this.world.gain.setTargetAtTime(sim.hushed ? 0 : 1, now, sim.hushed ? 0.1 : 1.2);
+        for (const g of this.gusts) {
+          g.fl.frequency.setTargetAtTime(g.f * (1 + 0.3 * Math.sin(t * (0.19 + g.i * 0.07) + g.i * 2) + 0.06 * Math.sin(t * 1.3 + g.i)), now, 0.6);
+          if (g.i) g.g.gain.setTargetAtTime(g.amp * (0.15 + 0.85 * smooth(-0.1, 1, Math.sin(t * (0.21 + g.i * 0.05) + g.i * 3))), now, 1);
+        }
+      }
+      // The small ones talk, when nothing is wrong.
+      if (cam && !sim.hushed && (this.chirpIn -= dt) < 0) {
+        this.chirpIn = rnd(2.5, 9);
+        const s = sim.skitters.filter((k) => k.act !== 'gone' && k.act !== 'flee' && Math.hypot(k.x - cam.x, k.y - cam.y) < 520), k = s[Math.floor(Math.random() * s.length)];
+        if (k && this.ready) this.chirp(this.where(k, cam));
       }
     }
 
     event(e, cam) {
-      if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
-      const w = this.where(e, cam);
+      if (!this.ready) return;
+      const w = this.where(e, cam), now = this.ctx.currentTime, every = { alarm: 0.5, click: 0.4, murmur: 0.35 }[e.type] || 0;
+      if (now - (this.last[e.type] ?? -99) < every) return;
+      this.last[e.type] = now;
       if (e.type === 'call') this.call(w, 1, 0);
       else if (e.type === 'answer') this.call(w, 1.045, 1); // almost the right notes, slightly too soon
       else if (e.type === 'murmur') this.murmur(w, e.size);
+      else if (e.type === 'alarm') this.bark(w, e.size, 0);
+      else if (e.type === 'flee') for (let i = 0; i < 4; i++) this.bark(w, rnd(0.8, 1.15), i * rnd(0.13, 0.2));
+      else if (e.type === 'click') this.click(w);
+      else if (e.type === 'hunt') this.rasp(w);
+      else if (e.type === 'struck' || e.type === 'fell') this.thud(w);
+      else if (e.type === 'snatched') this.squeak(w);
+      else if (e.type === 'death') this.sigh(w);
       else if (e.type === 'pulse') this.beat(w);
     }
 
-    // A long falling voice. The answer has the same tune.
-    call(w, pitch, wrong) {
-      const c = this.ctx, t0 = c.currentTime + 0.1, T = wrong ? 5.2 : 6.4, out = c.createGain(), f = c.createBiquadFilter();
-      f.type = 'lowpass'; f.frequency.setValueAtTime(260, t0); f.frequency.linearRampToValueAtTime(900, t0 + T * 0.35); f.frequency.linearRampToValueAtTime(240, t0 + T);
-      const v = S.call * (0.16 + 0.84 * w.near);
-      out.gain.setValueAtTime(0.0001, t0); out.gain.linearRampToValueAtTime(v, t0 + T * 0.24);
-      out.gain.linearRampToValueAtTime(v * 0.55, t0 + T * 0.5); out.gain.linearRampToValueAtTime(v * 0.8, t0 + T * 0.62); out.gain.linearRampToValueAtTime(0.0001, t0 + T);
-      const tune = [[0, 82], [0.22, 123], [0.46, 117], [0.6, 146], [1, 73]];
-      for (const [type, mul, amp, det] of [['sine', 1, 0.6, 0], ['triangle', 1, 0.28, 5], ['sine', 2.01, 0.16, -4], ['sine', 3.02, wrong ? 0.12 : 0.05, 7]]) {
-        const o = c.createOscillator(), g = c.createGain(); o.type = type; g.gain.value = amp; o.detune.value = det + (wrong ? 9 : 0);
-        o.frequency.setValueAtTime(tune[0][1] * mul * pitch, t0);
-        for (const [k, hz] of tune.slice(1)) o.frequency.exponentialRampToValueAtTime(hz * mul * pitch, t0 + k * T);
-        const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 3.1; vg.gain.value = 1.6 * mul; vib.connect(vg); vg.connect(o.frequency);
-        o.connect(g); g.connect(f); o.start(t0); o.stop(t0 + T + 0.1); vib.start(t0); vib.stop(t0 + T + 0.1);
+    // One voice: notes are [when 0..1, hertz], shape is [when 0..1, loudness 0..1]
+    voice(t, T, vol, notes, shape, parts, cutoff, w, wet = 1, dry = 0.8, shiver = [4, 0.008]) {
+      const c = this.ctx, out = c.createGain(), f = c.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.setValueAtTime(cutoff[0], t); f.frequency.linearRampToValueAtTime(cutoff[1], t + T * 0.35); f.frequency.linearRampToValueAtTime(cutoff[0], t + T);
+      out.gain.setValueAtTime(0.0001, t); for (const [k, v] of shape) out.gain.linearRampToValueAtTime(Math.max(0.0001, v * vol), t + k * T);
+      const vib = c.createOscillator(); vib.frequency.value = shiver[0]; vib.start(t); vib.stop(t + T + 0.05);
+      for (const [type, mul, amp, cents] of parts) {
+        const o = c.createOscillator(), g = c.createGain(), vg = c.createGain(); o.type = type; o.detune.value = cents || 0; g.gain.value = amp;
+        o.frequency.setValueAtTime(notes[0][1] * mul, t); for (const [k, hz] of notes.slice(1)) o.frequency.exponentialRampToValueAtTime(hz * mul, t + k * T);
+        vg.gain.value = notes[0][1] * mul * shiver[1]; vib.connect(vg); vg.connect(o.frequency);
+        o.connect(g); g.connect(f); o.start(t); o.stop(t + T + 0.05);
       }
       f.connect(out);
-      const dry = c.createGain(); dry.gain.value = w.near * 0.7; out.connect(dry); this.to(dry, this.world, w.pan); this.to(out, this.space, w.pan);
+      const d = c.createGain(); d.gain.value = dry; out.connect(d); this.to(d, this.world, w.pan);
+      const r = c.createGain(); r.gain.value = wet; out.connect(r); this.to(r, this.space, w.pan);
     }
+    // A short burst of filtered noise
+    burst(t, T, vol, hz, q, w, wet = 0) {
+      const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.012, T * 0.2)); g.gain.exponentialRampToValueAtTime(0.0002, t + T);
+      s.connect(f); f.connect(g); this.to(g, this.world, w.pan); if (wet) { const r = c.createGain(); r.gain.value = wet; g.connect(r); r.connect(this.space); }
+      s.start(t, Math.random() * 6, T + 0.05);
+    }
+    get soon() { return this.ctx.currentTime + 0.03; }
 
+    // A long falling voice. The answer has the same tune.
+    call(w, pitch, wrong) {
+      const hz = [[0, 164], [0.22, 246], [0.46, 233], [0.6, 292], [1, 146]].map(([k, f]) => [k, f * pitch]), det = wrong ? 9 : 0;
+      this.voice(this.soon, wrong ? 5.2 : 6.4, S.call * (0.3 + 0.7 * w.near), hz, [[0.24, 1], [0.5, 0.5], [0.62, 0.85], [1, 0]],
+        [['sine', 1, 0.5, det], ['triangle', 1, 0.3, 6 + det], ['sine', 2.01, 0.28, det - 4], ['sine', 3.02, wrong ? 0.2 : 0.1, det + 7], ['sine', 0.5, 0.25, det]], [420, 1500], w, 1, 0.35 + 0.4 * w.near, [3.1, 0.012]);
+    }
     murmur(w, size) {
-      if (w.near < 0.12) return;
-      const c = this.ctx, t = c.currentTime + 0.02, T = rnd(0.5, 1.1), o = c.createOscillator(), g = c.createGain(), hz = rnd(170, 215) / Math.sqrt(size);
-      o.type = 'sine'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * rnd(0.72, 0.9), t + T);
-      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(S.murmur * w.near, t + T * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + T);
-      o.connect(g); this.to(g, this.space, w.pan); o.start(t); o.stop(t + T + 0.05);
+      if (w.near < 0.2) return;
+      const hz = rnd(300, 390) / Math.sqrt(size), up = Math.random() < 0.35;
+      this.voice(this.soon, rnd(0.55, 1.1), S.murmur * w.near, [[0, hz], [0.3, hz * 1.12], [1, hz * (up ? 1.2 : 0.74)]], [[0.25, 1], [0.6, 0.6], [1, 0]], [['sine', 1, 0.8], ['triangle', 2, 0.18, 6]], [700, 1300], w, 0.7, 0.7, [6, 0.012]);
     }
+    bark(w, size, d) {
+      if (w.near < 0.15) return;
+      const hz = rnd(470, 560) / Math.sqrt(size), t = this.soon + d;
+      this.voice(t, 0.3, S.alarm * w.near, [[0, hz * 0.8], [0.15, hz * 1.35], [1, hz * 0.6]], [[0.12, 1], [0.45, 0.6], [1, 0]], [['sawtooth', 1, 0.4], ['triangle', 1.5, 0.5, 11]], [900, 2200], w, 0.7, 0.8, [27, 0.05]);
+      this.burst(t, 0.12, S.alarm * w.near * 0.5, 1100, 1.5, w);
+    }
+    // Teeth, or knuckles
+    click(w) {
+      if (w.near < 0.15) return;
+      let t = this.soon, gap = rnd(0.13, 0.2); const n = 4 + Math.floor(rnd(0, 6)), hz = rnd(850, 1250);
+      for (let i = 0; i < n; i++) { this.burst(t, 0.05, S.click * w.near * 5 * (0.55 + 0.45 * (i / n)), hz * (1 + 0.02 * i), 9, w, 0.5); t += gap; gap *= 0.84; }
+    }
+    rasp(w) {
+      this.voice(this.soon, 1.5, S.alarm * (0.2 + 0.8 * w.near), [[0, 190], [0.2, 260], [1, 120]], [[0.12, 1], [0.6, 0.5], [1, 0]], [['sawtooth', 1, 0.35], ['sawtooth', 1.06, 0.35], ['square', 0.5, 0.2]], [500, 1700], w, 0.8, 0.8, [31, 0.2]);
+    }
+    thud(w) {
+      const t = this.soon, v = S.alarm * w.near;
+      this.voice(t, 0.5, v * 1.6, [[0, 230], [0.25, 120], [1, 80]], [[0.03, 1], [0.3, 0.35], [1, 0]], [['sine', 1, 0.8], ['triangle', 2.3, 0.3]], [900, 900], w, 0.9, 0.9);
+      this.burst(t, 0.16, v * 1.2, 600, 1, w, 0.4);
+    }
+    sigh(w) { // out, and then not in again
+      const v = S.murmur * (0.15 + 0.85 * w.near);
+      this.voice(this.soon + 0.6, 3.4, v, [[0, 330], [0.2, 349], [1, 165]], [[0.15, 1], [0.6, 0.4], [1, 0]], [['sine', 1, 0.7], ['triangle', 1.5, 0.16, -8]], [600, 1200], w, 1.2, 0.4, [5, 0.02]);
+      this.burst(this.soon + 0.5, 3, v * 0.8, 520, 1.2, w, 0.5);
+    }
+    chirp(w) {
+      let t = this.soon; const hz = rnd(1250, 1800);
+      for (let i = 0, n = 1 + Math.floor(rnd(1, 4)); i < n; i++) { this.voice(t, 0.09, S.small * w.near, [[0, hz], [0.5, hz * 1.3], [1, hz * 0.9]], [[0.2, 1], [1, 0]], [['triangle', 1, 0.9]], [4000, 4000], w, 0.35, 0.9); t += rnd(0.1, 0.17); }
+    }
+    squeak(w) { this.voice(this.soon, 0.32, S.small * 1.8 * w.near, [[0, 1500], [0.2, 2100], [1, 700]], [[0.1, 1], [0.5, 0.7], [1, 0]], [['triangle', 1, 0.9]], [4000, 4000], w, 0.8, 0.9, [30, 0.06]); }
 
+    // Twice. Below it, what big speakers can feel; above, a knock on something hollow and huge.
     beat(w) {
-      const c = this.ctx, v = S.pulse * (0.5 + 0.5 * w.near);
-      for (const [d, k] of [[0.02, 1], [0.62, 0.6]]) {
-        const t = c.currentTime + d, o = c.createOscillator(), g = c.createGain();
-        o.frequency.setValueAtTime(62, t); o.frequency.exponentialRampToValueAtTime(27, t + 0.9);
-        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * k, t + 0.045); g.gain.exponentialRampToValueAtTime(0.001, t + 1.9);
-        o.connect(g); this.to(g, this.world, w.pan * 0.5); g.connect(this.space); o.start(t); o.stop(t + 2);
+      const v = S.pulse * (0.55 + 0.45 * w.near), p = { near: w.near, pan: w.pan * 0.5 };
+      for (const [d, k] of [[0, 1], [0.62, 0.6]]) {
+        const t = this.soon + d;
+        this.voice(t, 1.9, v * k, [[0, 66], [0.5, 30], [1, 27]], [[0.025, 1], [0.35, 0.3], [1, 0]], [['sine', 1, 0.8]], [400, 400], p, 0.4, 1, [1, 0]);
+        this.voice(t, 1.3, v * k * 0.7, [[0, 236], [0.2, 176], [1, 150]], [[0.02, 1], [0.25, 0.32], [1, 0]], [['triangle', 1, 0.6], ['sine', 2.76, 0.3], ['sine', 4.1, 0.12]], [1800, 700], p, 1, 0.8, [1, 0]);
+        this.burst(t, 0.25, v * k * 0.7, 420, 1.2, p, 0.8);
       }
+      this.voice(this.soon + 1.1, 5, v * 0.3, [[0, 208], [0.4, 185], [1, 139]], [[0.3, 1], [0.6, 0.5], [1, 0]], [['sawtooth', 1, 0.25], ['sawtooth', 1.013, 0.25], ['sine', 1.5, 0.3]], [260, 620], p, 1.2, 0.3, [0.7, 0.02]);
     }
 
     // A foot coming down.
     foot(x, y, size, kind, cam) {
-      if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
-      const w = this.where({ x, y }, cam), big = kind === 'last', v = S.step * (big ? 5 : size) * w.near ** 2;
-      if (v < 0.006) return;
-      const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), T = big ? 0.7 : 0.12;
-      s.buffer = this.noise; f.type = 'lowpass'; f.frequency.value = big ? 95 : rnd(420, 640);
-      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * 3, t + (big ? 0.05 : 0.012)); g.gain.exponentialRampToValueAtTime(0.0005, t + T);
-      s.connect(f); f.connect(g); this.to(g, this.world, w.pan); if (big) g.connect(this.space); s.start(t, Math.random() * 6, T + 0.05);
+      if (!this.ready) return;
+      const w = this.where({ x, y }, cam), big = kind === 'last', v = S.step * (big ? 6 : size) * w.near ** 2;
+      if (v < 0.004) return;
+      const now = this.ctx.currentTime; if (!big && now - (this.last.foot ?? -9) < 0.05) return; this.last.foot = now;
+      if (big) { this.burst(this.soon, 0.6, v * 3, 150, 0.8, w, 0.6); this.burst(this.soon, 0.25, v, 420, 1, w, 0.4); } else this.burst(now, kind === 'stalker' ? 0.05 : 0.09, v * 3, kind === 'stalker' ? rnd(900, 1300) : rnd(420, 640), 0.9, w);
     }
   }
 

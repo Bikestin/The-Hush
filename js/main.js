@@ -25,14 +25,26 @@
   const cam = new H.Camera(sim), pen = new H.Renderer(view, sim, cam), sound = new H.Sound();
   Object.assign(H, { sim, cam, pen, sound });
 
+  let level = 0, ratios = [];
   const resize = () => {
-    const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio || 1, C.look.maxPixelRatio);
-    pen.resize(w, h, r); cam.resize(w, h);
+    const w = innerWidth, h = innerHeight, own = devicePixelRatio || 1;
+    ratios = [...new Set(C.look.ratios.map((r) => Math.min(r, own)))]; level = Math.min(level, ratios.length - 1);
+    pen.resize(w, h, ratios[level]); cam.resize(w, h); pen.page(document.getElementById('page'));
+  };
+  // If frames come late, draw a little less sharply. If that does not help, it was not the drawing: undo it.
+  const pace = { n: 0, sum: 0, before: 0, settled: false, wait: 3 };
+  const measure = (dt) => {
+    if (pace.settled || (pace.wait -= dt) > 0) return;
+    pace.sum += dt; if (++pace.n < 90) return;
+    const ms = (pace.sum / pace.n) * 1000; pace.n = pace.sum = 0;
+    if (pace.before && ms > pace.before * 0.92) { level--; pace.settled = true; pen.resize(innerWidth, innerHeight, ratios[level]); return; }
+    if (ms > C.look.slowFrame && level < ratios.length - 1) { pace.before = ms; level++; pace.wait = 1; pen.resize(innerWidth, innerHeight, ratios[level]); } else pace.before = 0;
   };
   addEventListener('resize', resize); resize();
 
   // ---- keeping the world -----------------------------------------------------------
   let away = 0, saved = 0;
+  const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 0));
   // While catching up, the clock is written as if the missing time were still owed.
   const save = () => { store.set({ at: Date.now() - owed * 1000, world: sim.save() }); saved = 0; };
   addEventListener('pagehide', save);
@@ -47,7 +59,8 @@
   const foot = (x, y, size, kind) => sound.foot(x, y, size, kind, cam);
   function frame(now) {
     requestAnimationFrame(frame);
-    let dt = (now - then) / 1000; then = now;
+    let dt = Math.max(0, now - then) / 1000; then = now; // the first frame can be dated before the page
+    if (dt < 0.5 && owed <= 4) measure(dt);
     if (dt > 2) { owed = clamp(owed + dt, 0, T.catchUpLimit); dt = 0; }
     dt = Math.min(dt, 0.1);
 
@@ -73,8 +86,8 @@
     cam.update(dt, alpha);
     pen.updateRigs(alpha, dt, foot);
     pen.draw(dt, alpha, dark * dark * (3 - 2 * dark));
-    sound.update(dt, sim);
-    if ((saved += dt) > T.saveEvery) save();
+    sound.update(dt, sim, cam);
+    if ((saved += dt) > T.saveEvery) { saved = 0; idle(save, { timeout: 4000 }); }
   }
   requestAnimationFrame(frame);
 

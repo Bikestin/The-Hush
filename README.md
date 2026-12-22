@@ -12,23 +12,39 @@ Open `index.html` in a browser. There is nothing to install or build.
 - The world is saved in the browser. When you come back it first lives through the time you were away, up to two hours.
 - `index.html?new` starts another world and forgets the last one. `?seed=123` opens a particular one.
 
+## Who lives there
+
+Nothing acts at random. Every creature has needs, senses and a memory, and does whatever it needs most.
+
+| Creature | Lives on | Afraid of | Thinks about |
+|---|---|---|---|
+| Grazers | Plants, water, sleep, each other | Stalkers | Where danger was before. They post sentries, ring their young, run toward safety, sometimes turn and charge, and mourn |
+| Stalkers | Grazers, skitters, the dead | The last one | Wind, cover, who is weak or alone, and where prey was last seen. They freeze when looked at and give up when tired |
+| Skitters | Plants | Everything larger | How far it is to the nearest hole |
+| The last one | Plants, water | Nothing | Whether anyone will answer |
+| Something else | | | |
+
 ## Files
 
 | File | What it does |
 |---|---|
-| `js/config.js` | Tunable numbers |
+| `js/config.js` | Tunable numbers and colours |
 | `js/world.js` | The land: the dead thing, water, forest, plants, pathfinding. Follows from the seed alone |
-| `js/sim.js` | Everything that happens, in fixed steps. Knows nothing about camera, drawing or sound |
+| `js/sim.js` | Time, movement, plants, omens, saving. Knows nothing about camera, drawing or sound |
+| `js/life/*.js` | One file per kind of creature: what it needs, senses and decides |
 | `js/camera.js` | What to look at, and how to get there |
 | `js/rig.js` | Walking: feet, spine, neck. Only for show |
-| `js/render.js` | Drawing |
-| `js/sound.js` | Wind, calls, the pulse, made with Web Audio |
+| `js/ink.js`, `js/art.js` | The pen, and every drawing, made once at the start |
+| `js/land.js` | The ground, painted in pieces and reused |
+| `js/render.js` | Puts the drawings together, every frame |
+| `js/sound.js` | Wind, voices, the pulse, made with Web Audio |
 | `js/main.js` | The loop, input, saving |
 
 ## Tests
 
 ```bash
 node --test tests/sim.test.js
+node tests/sound.js   # needs playwright: is everything audible on small speakers?
 ```
 
 ## Not here yet

@@ -10,6 +10,8 @@
     walk: [0, 1.1, 1], stand: [0, 1.02, 0.95], eat: [0.1, 0.05, 1.08], sniff: [0.08, 0.1, 1.05], drink: [0.16, 0.0, 1.12],
     sleep: [0.84, 0.16, 0.62], settle: [0.05, 0.75, 0.95], mourn: [0.05, 0.42, 1.05], look: [0, 1.5, 0.72], still: [0, 1.42, 0.75],
     fold: [0.96, 0.03, 0.3], raise: [0, 1.6, 0.6], call: [-0.04, 1.75, 0.5], listen: [0, 1.4, 0.72], graze: [0.12, 0.12, 1.05], done: [0, 1.0, 0.95],
+    flee: [0, 1.0, 1.15], charge: [0.02, 0.6, 1.25], watch: [0, 1.5, 0.72], creep: [0.42, 0.8, 1.15], freeze: [0.55, 0.75, 1.1],
+    chase: [0.06, 0.9, 1.3], bite: [0.2, 0.5, 1.4], pant: [0.3, 0.7, 0.95],
   };
 
   class Rig {
@@ -51,7 +53,7 @@
       this.lastA = a;
 
       // Feet
-      const speed = Math.hypot(this.vx, this.vy), stepTime = s.stepTime * clamp(1.25 - speed / 90, 0.7, 1.2) * Math.sqrt(size);
+      const speed = Math.hypot(this.vx, this.vy), stepTime = s.stepTime * clamp(1.25 - speed / 72, 0.42, 1.2) * Math.sqrt(size);
       const spreadOut = 1 + this.crouch * 0.12;
       const lead = stepTime * 0.75;
       let busy = [0, 0];

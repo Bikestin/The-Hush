@@ -20,23 +20,23 @@
     nightLight: 0.16,     // below this light level the herd sleeps
     catchUpLimit: 2 * 3600, // longest absence that is lived through
     catchUpBudgetMs: 24,  // work per frame while catching up
-    saveEvery: 15,
+    saveEvery: 40,
   },
 
   grazer: {
-    startCount: 11,
-    maxCount: 15,
+    startCount: 13,
+    maxCount: 20,
     speed: 23,
     hurry: 36,
     turn: 0.85,           // radians per second
     accel: 1.4,
     spacing: 60,
     herdRadius: 185,
-    lifespan: [4200, 7200],
+    lifespan: [5000, 8600],
     firstDeath: [190, 250], // the oldest one of a fresh world has this long left
     grownAt: 900,
     calfSize: 0.42,
-    birthPerSecond: 1 / 5200, // per healthy adult
+    birthPerSecond: 1 / 1750, // per healthy adult
     hungerTime: 620,      // empty to starving
     thirstTime: 540,
     wastingTime: 260,     // survival once starving or parched
@@ -51,11 +51,75 @@
     lingerExtra: 38,      // one of them stays this much longer
     dryWait: 24,          // standing in water that is gone
     strangersBelow: 4,    // others wander in when the herd is this small
-    strangersAfter: 420,
+    strangersAfter: 300,
     murmurEvery: [14, 40],
+    flee: 52,
+    start: 24,            // fear is fast off the mark
+    notice: 330,          // how far off an upright grazer sees a walking stalker
+    bolt: 250,            // closer than this they run, farther off they stand and stare
+    calmAfter: 14,
+    dreadTime: 1500,      // how long a bad place stays bad
+    dreadRange: 520,
+    watchEvery: [12, 34], // each lifts its head this often while eating
+    defendRange: 190,
+    fightBack: 0.26,      // harm done to a stalker by one charging adult
+  },
+
+  // Hunts the herd. Patient, few, and quick for only a few seconds.
+  stalker: {
+    startCount: 3,
+    maxCount: 5,
+    creep: 15,
+    speed: 31,
+    sprint: 65,
+    turn: 1.9,
+    accel: 2.6,
+    wind: 9,              // seconds of sprint
+    recover: 48,
+    sight: 640,
+    smell: 980,           // downwind
+    hungerTime: 860,
+    wastingTime: 700,
+    lifespan: [5200, 8200],
+    grownAt: 700,
+    hungry: 0.4,          // leaves the den above this
+    desperate: 0.82,      // takes risks above this
+    ring: 330,            // where they spread out before closing in
+    pounce: 138,
+    grip: 34,
+    bite: 0.24,           // harm per second, each
+    chaseTime: 17,
+    stalkTime: 170,
+    eatRate: 0.0085,      // of a body, per second, each
+    fill: 1.5,            // hunger removed by a whole body
+    snack: 0.2,
+    snackRange: 260,
+    fearsLast: 390,
+    birthPerSecond: 1 / 2600,
+    arriveAfter: 520,
+    clickEvery: [5, 13],
+  },
+
+  // Small, quick, many. Everything here depends on them a little.
+  skitter: {
+    startCount: 26,
+    maxCount: 36,
+    burrows: 7,
+    speed: 40,
+    dash: 82,
+    turn: 7,
+    accel: 7,
+    hungerTime: 260,
+    biteDamage: 0.16,
+    range: 420,           // from its burrow
+    fears: { stalker: 175, grazer: 46, last: 150, mimic: 40 },
+    birthPerSecond: 1 / 95,
+    lifespan: [1500, 3200],
   },
 
   mimic: {
+    turn: 0.85,
+    accel: 1.4,
     firstApproach: 42,
     hidden: [100, 240],
     joined: [260, 520],
@@ -63,11 +127,17 @@
     pulseLag: 1.5,
     speed: 25,
     mournRadius: 64,      // a little too close
-    answerChance: 0.6,    // when hidden
+    answerChance: 0.75,   // when hunters are near its hiding place
+    answerIdle: 0.22,     // otherwise
     answerDelay: [6, 10],
     answerScale: 2.7,     // how big it makes itself
     fleeRange: 760,
     growRate: 0.16,
+    hungerTime: 1100,
+    drain: 0.0042,        // taken each second from the one asleep beside it
+    fill: 2.2,            // hunger removed per whole life taken
+    leaves: 0.34,         // it never takes the last third: it needs the herd
+    snatchRange: 34,
   },
 
   last: {
@@ -75,12 +145,16 @@
     turn: 0.22,
     accel: 0.4,
     firstCall: 24,
-    callEvery: [85, 150],
     raise: 3.5,
     listen: [17, 24],
+    comfort: 520,         // the herd this near makes it less alone
     waitAtAnswer: 30,
     restAt: 0.1,          // light level
     personalSpace: 175,
+    hungerTime: 900,
+    thirstTime: 1300,
+    lonelyTime: 135,
+    reach: 210,           // it browses everything within its long neck
   },
 
   pulse: { first: 128, every: [170, 330], look: 7.5 },
@@ -101,10 +175,10 @@
     maxSpeed: 620,
     travelView: 620,      // pulls back while the target is farther than this
     hold: { follow: [22, 44], herd: [16, 28], land: [13, 18], empty: [9, 15], dead: [14, 22] },
-    zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
-    weight: { grazer: 46, last: 18, herd: 14, land: 7, empty: 10, dead: 7 },
+    zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], skitter: [2.0, 2.9], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
+    weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, herd: 12, land: 6, empty: 8, dead: 6 },
     minHoldBeforeDistraction: 7,
-    notice: { death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6 },
+    notice: { death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7 },
     driftSize: 9,
     driftSpeed: 0.13,
     panFriction: 2.6,
@@ -112,38 +186,65 @@
   },
 
   look: {
-    maxPixelRatio: 1.75,
-    shadowScale: 0.4,
-    shadowAlpha: 0.56,
-    shadowLength: [1.15, 2.5], // per unit of height, high sun to low sun
-    mimicShadow: 1.55,
-    footprintLife: 48,
+    ratios: [1.75, 1.35, 1, 0.75], // canvas sharpness; steps down by itself if frames are slow
+    slowFrame: 21,        // milliseconds
+    boil: 5,              // redrawn lines per second
+    tile: 512,            // pixels; the land is painted once in pieces
+    tileLife: 45,         // seconds until a piece is quietly repainted
+    maxTiles: 90,
+    farZoom: 0.34,        // below this, trees and plants are part of the land
+    sun: 2.6,             // direction of every shadow
+    shadow: 1.05,         // shadow length per height
+    mimicShadow: 1.6,
+    shadowAlpha: 0.46,
+    footprintLife: 40,
     mimicPrintDelay: 2.6,
-    hazeAlpha: 0.2,
-    fadeIn: 5,
-    void: '#05070b',
-    glow: [176, 226, 222],
-    mimicGlow: [178, 228, 208],
-    lastGlow: [236, 208, 164],
-    deadGlow: [150, 176, 224],
+    mist: 9,
+    fadeIn: 4,
+  },
+
+  ink: {
+    line: '#0c0a12',
+    ground: ['#262735', '#303242', '#3c3f51', '#4a4e61', '#5b6073'],
+    void: '#0b0a10',
+    forest: '#191824',
+    dust: [140, 138, 152],
+    shadow: '#0a0812',
+    water: '#08070d', waterLine: '#93a5b3',
+    bone: '#cfc5ab', boneShade: '#8f8674', hull: ['#2b2935', '#353340', '#403e4c', '#4c4a58'],
+    grazer: ['#aebfbc', '#71878a', '#dce9e2'],
+    mimic: ['#afbeb5', '#728782', '#deeadd'],
+    stalker: ['#1b1722', '#100d16', '#4b3f58'], mask: '#e4d9bf', stare: '#f4e7a6',
+    last: ['#8c7d66', '#5a4f43', '#c9b78e'], moss: '#4b5a48',
+    skitter: ['#91869a', '#5d5468', '#cfc4d3'],
+    plant: ['#7ea69a', '#5c8580', '#c4e2d3'], bloom: '#ece2c4',
+    tree: ['#15121d', '#262031', '#3a3149'],
+    glow: [176, 226, 214], lastGlow: [244, 206, 140], deadGlow: [150, 176, 232], stareGlow: [244, 231, 166],
+    night: '#0a0c22', nightAlpha: 0.5,
   },
 
   // Seen from above but modelled with height, so shadows and perspective are real.
   bodies3d: {
-    grazer: { len: 44, width: 13, height: 74, legPairs: 3, extraLeg: 0, spread: 25, stride: 25, stepTime: 0.62, lift: 13, neck: 32, head: 6.2, leg: 2.3, tails: 2, tail: 30 },
-    mimic:  { len: 45, width: 12.4, height: 76, legPairs: 3, extraLeg: 1, spread: 26, stride: 27, stepTime: 0.86, lift: 15, neck: 37, head: 5.8, leg: 2.2, tails: 2, tail: 24 },
-    last:   { len: 215, width: 48, height: 215, legPairs: 4, extraLeg: 0, spread: 98, stride: 82, stepTime: 2.0, lift: 34, neck: 150, head: 21, leg: 8, tails: 4, tail: 150 },
+    grazer:  { len: 44, width: 21, height: 74, legPairs: 3, extraLeg: 0, spread: 26, stride: 26, stepTime: 0.6, lift: 13, neck: 31, head: 7.4, leg: 1.9, neckWidth: 7.5, tails: 2, tail: 27 },
+    mimic:   { len: 45, width: 20, height: 76, legPairs: 3, extraLeg: 1, spread: 27, stride: 28, stepTime: 0.84, lift: 15, neck: 36, head: 7.2, leg: 1.8, neckWidth: 7, tails: 2, tail: 22 },
+    stalker: { len: 58, width: 23, height: 27, legPairs: 4, extraLeg: 0, spread: 37, stride: 34, stepTime: 0.4, lift: 10, neck: 15, head: 12.5, leg: 1.9, neckWidth: 13, tails: 1, tail: 52 },
+    last:    { len: 215, width: 86, height: 200, legPairs: 4, extraLeg: 0, spread: 104, stride: 84, stepTime: 2.0, lift: 34, neck: 140, head: 27, leg: 8, neckWidth: 28, tails: 3, tail: 130 },
   },
 
+  // Most of this is kept above 200 Hz, because small speakers have nothing below it.
   sound: {
-    master: 0.8,
-    wind: 0.15,
+    master: 0.9,
+    wind: 0.34,
+    drone: 0.05,
     call: 0.5,
-    murmur: 0.075,
-    step: 0.05,
-    pulse: 0.85,
-    earshot: 900,
-    windSilence: [35, 80],  // now and then the wind simply stops
-    windSilenceLength: [8, 18],
+    murmur: 0.2,
+    alarm: 0.24,
+    click: 0.5,
+    small: 0.07,
+    step: 0.13,
+    pulse: 0.75,
+    earshot: 1000,
+    windSilence: [45, 100], // now and then the wind simply stops
+    windSilenceLength: [7, 14],
   },
 };

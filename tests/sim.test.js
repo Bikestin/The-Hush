@@ -49,9 +49,34 @@ test('when the dead thing twitches, all turn to it, and one is late', () => {
 
 test('the living gather around the dead', () => {
   const s = new H.Sim(3);
-  while (!s.mourn) { s.step(); if (s.now > 400) assert.fail('no death'); }
-  const { x, y, until } = s.mourn;
-  while (s.now < until - 1) s.step();
-  const near = s.grazers.filter((g) => Math.hypot(g.x - x, g.y - y) < 190).length;
-  assert.ok(near >= s.grazers.length * 0.8, `${near} of ${s.grazers.length}`);
+  while (!(s.mourn && s.mourn.begun)) { s.step(); if (s.now > 600) assert.fail('nobody mourned'); }
+  // Something may frighten them off early, so ask how many came at best.
+  let most = 0;
+  for (const m = s.mourn; s.mourn === m; s.step()) most = Math.max(most, s.grazers.filter((g) => Math.hypot(g.x - m.x, g.y - m.y) < 190).length / s.grazers.length);
+  assert.ok(most >= 0.7, `${most}`);
+});
+
+test('hunger makes hunters hunt, and the hunted live on', () => {
+  for (const seed of [2, 77]) {
+    const seen = {};
+    const s = run(new H.Sim(seed), 5400, (w) => { for (const e of w.events) { seen[e.type] = (seen[e.type] || 0) + 1; if (e.killed) seen.kill = 1; } for (const c of w.creatures()) if (!Number.isFinite(c.x + c.y + c.a)) assert.fail(`${c.kind} is nowhere`); });
+    for (const e of ['stalk', 'hunt', 'kill', 'murmur', 'call']) assert.ok(seen[e], `seed ${seed}: ${e}`);
+    assert.ok(s.skitters.length > 3 && s.grazers.length + s.stalkers.length > 0, `seed ${seed}: life`);
+  }
+});
+
+test('the herd runs from what it sees coming', () => {
+  const s = run(new H.Sim(3), 30);
+  let fled = false;
+  for (let i = 0; i < 1800 * 10 && !fled; i++) { s.step(); fled = s.events.some((e) => e.type === 'flee'); s.events.length = 0; }
+  assert.ok(fled, 'they never ran');
+  const x = s.herd.cx, y = s.herd.cy;
+  run(s, 8);
+  assert.ok(Math.hypot(s.herd.cx - x, s.herd.cy - y) > 150);
+});
+
+test('every creature has a reason', () => {
+  const s = new H.Sim(4), why = new Set();
+  run(s, 2300, (w) => { for (const g of w.grazers) why.add(g.why); });
+  for (const r of ['hunger', 'thirst', 'rest', 'fear', 'company']) assert.ok(why.has(r), `${r} of ${[...why]}`);
 });

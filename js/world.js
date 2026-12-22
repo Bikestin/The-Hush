@@ -73,6 +73,7 @@
         p.z = 128 * tail * (0.6 + 0.4 * bow);
       }
       this.spine = pts;
+      this.hullBox = [Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y))];
       this.ribs = [];
       for (let i = 4; i < N - 1; i++) {
         const p = pts[i];
@@ -94,17 +95,21 @@
 
     // Nearest point of the spine, or null when nowhere near.
     hullNear(x, y, far = 420) {
-      let best = null, bd = far;
+      const B = this.hullBox;
+      if (x < B[0] - far || y < B[1] - far || x > B[2] + far || y > B[3] + far) return null;
+      let bd = far * far, bi = -1, bt = 0;
       const s = this.spine;
       for (let i = 0; i < s.length - 1; i++) {
         const p = s[i], q = s[i + 1];
         if (!p.r || !q.r) continue;
-        const dx = q.x - p.x, dy = q.y - p.y;
-        const t = clamp(((x - p.x) * dx + (y - p.y) * dy) / (dx * dx + dy * dy), 0, 1);
-        const px = p.x + dx * t, py = p.y + dy * t, d = Math.hypot(x - px, y - py);
-        if (d < bd) { bd = d; best = { d, x: px, y: py, r: p.r + (q.r - p.r) * t }; }
+        const dx = q.x - p.x, dy = q.y - p.y, ex = x - p.x, ey = y - p.y;
+        let t = (ex * dx + ey * dy) / (dx * dx + dy * dy); t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ux = ex - dx * t, uy = ey - dy * t, d = ux * ux + uy * uy;
+        if (d < bd) { bd = d; bi = i; bt = t; }
       }
-      return best;
+      if (bi < 0) return null;
+      const p = s[bi], q = s[bi + 1];
+      return { d: Math.sqrt(bd), x: p.x + (q.x - p.x) * bt, y: p.y + (q.y - p.y) * bt, r: p.r + (q.r - p.r) * bt };
     }
 
     // ---- water ----------------------------------------------------------
@@ -142,8 +147,10 @@
 
     waterNear(x, y, margin = 0) {
       for (const p of this.ponds) {
-        const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy);
-        if (d > p.r * 1.45 + margin) continue;
+        const dx = x - p.x, dy = y - p.y, far = p.r * 1.45 + margin;
+        if (dx > far || dy > far || dx < -far || dy < -far) continue;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > far) continue;
         const a = Math.atan2(dy, dx), r = this.shore(p, a);
         if (r && d < r + margin) return { p, a, r, d };
       }

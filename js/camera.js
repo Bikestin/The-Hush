@@ -41,16 +41,11 @@
     toWorld(sx, sy) { return [(sx - this.w / 2) / this.zoom + this.x, (sy - this.h / 2) / this.zoom + this.y]; }
 
     // ---- choosing what to watch ----------------------------------------------------
-    find(id) {
-      const s = this.sim;
-      if (id === s.last.id) return s.last;
-      if (id === s.mimic.id) return s.mimic;
-      return s.byId(id);
-    }
+    find(id) { return this.sim.find(id); }
 
     shoot(shot) {
       const small = clamp(Math.min(this.w, this.h) / 800, 0.6, 1.25);
-      const group = shot.kind === 'follow' && this.find(shot.id)?.kind === 'last' ? 'last' : shot.kind;
+      const who = shot.kind === 'follow' && this.find(shot.id)?.kind, group = who === 'last' || who === 'skitter' ? who : shot.kind;
       this.shot = {
         age: 0, hold: rnd(K.hold[shot.kind]), zoom: shot.kind === 'land' ? this.fit * 1.12 : rnd(K.zoom[group]) * small, ...shot,
       };
@@ -66,6 +61,9 @@
       if (s.mimic.state === 'joined') herd.push(s.mimic);
       for (const g of herd) add((K.weight.grazer / herd.length) * (was?.id === g.id ? 0 : 1), { kind: 'follow', id: g.id });
       add(was?.id === s.last.id ? 0 : K.weight.last, { kind: 'follow', id: s.last.id });
+      for (const g of s.stalkers) add(was?.id === g.id ? 0 : K.weight.stalker / s.stalkers.length, { kind: 'follow', id: g.id });
+      const out = s.skitters.filter((o) => o.act !== 'gone');
+      if (out.length) { const o = out[Math.floor(Math.random() * out.length)]; add(K.weight.skitter, { kind: 'follow', id: o.id }); }
       if (herd.length > 1) add(was?.kind === 'herd' ? 0 : K.weight.herd, { kind: 'herd' });
       add(was?.kind === 'land' ? 0 : K.weight.land, { kind: 'land' });
       add(was?.kind === 'dead' ? 0 : K.weight.dead, this.deadShot());
@@ -101,6 +99,9 @@
       const s = this.sim;
       if (e.type === 'death') this.queue.push({ in: 1.5, shot: { kind: 'empty', x: e.x, y: e.y, hold: 34, zoom: 1.35 } });
       else if (e.type === 'left') this.queue.push({ in: 3, shot: { kind: 'empty', x: e.x, y: e.y, hold: 21, zoom: 1.2 } });
+      else if (e.type === 'hunt') this.queue.push({ in: 0.2, urgent: true, shot: { kind: 'follow', id: e.prey, hold: 26, zoom: 1.05 } });
+      else if (e.type === 'flee' || e.type === 'escape') this.queue.push({ in: 0.6, shot: { kind: 'herd', hold: 20, zoom: 0.8 } });
+      else if (e.type === 'stalk') { const o = s.stalkers[Math.floor(Math.random() * s.stalkers.length)]; if (o) this.queue.push({ in: 2, shot: { kind: 'follow', id: o.id, hold: 45, zoom: 1.1 } }); }
       else if (e.type === 'birth') this.queue.push({ in: 2, shot: { kind: 'follow', id: e.id } });
       // Whatever answers, the camera goes to the one that heard it.
       else if (e.type === 'call' || e.type === 'answer') this.queue.push({ in: 1, shot: { kind: 'follow', id: s.last.id, hold: 30 } });
@@ -128,15 +129,15 @@
     }
     click(sx, sy) {
       let best = null, bd = 1e9;
-      const s = this.sim, list = s.mimic.shape > 0.2 ? s.creatures() : [...s.grazers, s.last];
+      const list = this.sim.creatures().filter((c) => c.act !== 'gone' && !(c.kind === 'mimic' && c.shape < 0.2));
       for (const c of list) {
-        const spec = C.bodies3d[c.kind], [x, y, k] = this.project(c.x, c.y, spec.height * c.size * 0.8);
+        const spec = C.bodies3d[c.kind] || { height: 8, len: 14 }, [x, y, k] = this.project(c.x, c.y, spec.height * c.size * 0.8);
         const d = Math.hypot(x - sx, y - sy) - spec.len * c.size * 0.5 * k;
         if (d < K.clickRadius && d < bd) { bd = d; best = c; }
       }
       const m = this.touch();
       m.follow = best ? best.id : 0;
-      if (best) { const z = best.kind === 'last' ? 0.8 : 1.7; m.lz = Math.log(clamp(Math.max(this.zoom, z), 0, K.maxZoom)); m.at = null; this.shot = { kind: 'follow', id: best.id, age: 0, hold: 30, zoom: Math.exp(m.lz) }; }
+      if (best) { const z = best.kind === 'last' ? 0.8 : best.kind === 'skitter' ? 2.4 : 1.7; m.lz = Math.log(clamp(Math.max(this.zoom, z), 0, K.maxZoom)); m.at = null; this.shot = { kind: 'follow', id: best.id, age: 0, hold: 30, zoom: Math.exp(m.lz) }; }
     }
 
     // ---- every frame ---------------------------------------------------------------------
@@ -158,12 +159,12 @@
       const due = this.queue.find((q) => q.in <= 0);
       if (due) {
         this.queue.splice(this.queue.indexOf(due), 1);
-        if (shot.age > K.minHoldBeforeDistraction || due.shot.kind === 'empty') this.shoot(due.shot);
+        if (shot.age > K.minHoldBeforeDistraction || due.shot.kind === 'empty' || due.urgent) this.shoot(due.shot);
       } else if (shot.age > shot.hold) this.choose();
       else if (shot.kind === 'follow') {
         const c = this.find(shot.id);
         if (!c) Object.assign(shot, { kind: 'empty', x: this.x, y: this.y, hold: shot.age + 14 });
-        else if (c === this.sim.mimic && c.state === 'hidden') Object.assign(shot, { kind: 'empty', x: c.x, y: c.y, hold: shot.age + 10 });
+        else if (c.act === 'gone' || (c === this.sim.mimic && c.state === 'hidden')) Object.assign(shot, { kind: 'empty', x: c.x, y: c.y, hold: shot.age + 10 });
       }
       this.glide(this.shot, dt, alpha);
     }
