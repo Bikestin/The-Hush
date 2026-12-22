@@ -23,7 +23,7 @@
         const s = -Math.abs(f - 0.55) * 5 - (from ? Math.abs(Math.hypot(x - from.x, y - from.y) - 1700) / 900 : 0) + r.next();
         if (s > bs) { bs = s; best = { x, y }; }
       }
-      return best || { x: 600, y: 600 };
+      return best || this.somewhere();
     },
     addStalker(x, y, age, hunger = 0.2) {
       const r = this.rng;
@@ -161,7 +161,7 @@
         const a = (i / 12) * TAU, x = p.x + Math.cos(a) * 280, y = p.y + Math.sin(a) * 280;
         if (w.nav[w.cellOf(x, y)] & MASK.stalker) continue;
         const near = w.hullNear(x, y), from = Math.atan2(P.cy - p.y, P.cx - p.x);
-        const s = Math.cos(angDiff(a, down)) + Math.cos(angDiff(a, open)) * 0.5 + w.forestAt(x, y) * 1.4 + (near && near.d < 330 ? 0.7 : 0) + Math.cos(angDiff(a, from)) * 0.7;
+        const s = Math.cos(angDiff(a, down)) + Math.cos(angDiff(a, open)) * 0.5 + w.forestAt(x, y) * 1.4 + (near && near.d < 330 ? 0.7 : 0) + (w.rockNear(x, y, 90) ? 0.8 : 0) + Math.cos(angDiff(a, from)) * 0.7;
         if (s > bs) { bs = s; best = a; }
       }
       return best;

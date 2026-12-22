@@ -3,13 +3,14 @@
   const H = (globalThis.HUSH ||= {});
   const { TAU, Rng, clamp, lerp, smooth } = H.util;
   const { canvas, brush } = H.ink;
-  const L = H.config.look, I = H.config.ink;
+  const L = H.config.look, I = { ...H.config.ink };
   const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
   const CELL = 13, CHUNK = 260;
 
   class Land {
     constructor(sim, art) {
       this.sim = sim; this.world = sim.world; this.art = art;
+      Object.assign(I, H.config.ink, sim.world.plan.tint);
       this.tiles = new Map(); this.clock = 0; this.rest = 0;
       this.sun = [Math.cos(L.sun) * L.shadow, Math.sin(L.sun) * L.shadow];
       this.measure(); this.wash(); this.lines(); this.scatter();
@@ -19,11 +20,11 @@
 
     // Height, sampled once. Everything about relief comes from this.
     measure() {
-      const w = this.world, n = (this.n = Math.ceil(w.size / CELL) + 1);
+      const w = this.world, n = (this.n = Math.ceil(w.size / CELL) + 1), { relief, grain: [k0, k1] } = w.plan, ca = Math.cos(k1), sa = Math.sin(k1);
       this.F = new Float32Array(n * n); this.E = new Float32Array(n * n); this.W = new Float32Array(n * n);
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const x = i * CELL, y = j * CELL, k = j * n + i;
-        this.F[k] = clamp((w.fbm(x / 560 + 30, y / 560, 3) - 0.22) * 9.2 - 0.3, 0, 4.99);
+        this.F[k] = clamp((w.fbm((x * ca + y * sa) / relief + 30, (y * ca - x * sa) / (relief * k0), 3) - 0.22) * 9.2 - 0.3, 0, 4.99);
         this.E[k] = w.edge(x, y); this.W[k] = w.forestAt(x, y);
       }
     }
@@ -79,7 +80,7 @@
       const put = (name, x, y, k) => this.bits[Math.min(m - 1, (y / CHUNK) | 0) * m + Math.min(m - 1, (x / CHUNK) | 0)].push({ s: r.pick(A[name]), x, y, k });
       for (let i = 0; i < 5200; i++) {
         const x = r.range(0, top), y = r.range(0, top), f = this.at(this.W, x, y), q = r.next();
-        if (this.at(this.E, x, y) < 40 || w.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.2)) continue;
+        if (this.at(this.E, x, y) < 40 || w.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.2) || w.rockNear(x, y, 12)) continue;
         if (f > 0.3 && q < 0.6) put('root', x, y, r.range(0.7, 1.3));
         else if (q < 0.34) put('hatch', x, y, r.range(0.7, 1.2));
         else if (q < 0.55) put('pebbles', x, y, r.range(0.6, 1.1));
@@ -110,9 +111,12 @@
       g.strokeStyle = 'rgba(12,10,18,.6)'; g.lineWidth = Math.max(2, 0.8 / scale);
       for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) { const p = this.relief[j * m + i]; if (p) g.stroke(p); }
       if (scale > 0.3) for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) for (const b of this.bits[j * m + i]) g.drawImage(b.s.c, b.x - (b.s.w * b.k) / 2, b.y - (b.s.h * b.k) / 2, b.s.w * b.k, b.s.h * b.k);
+      for (const l of w.landmarks) if (near(l.x, l.y, 720)) this.landmark(g, l, near);
+      if (w.circle && near(w.circle.x, w.circle.y, w.circle.r)) { g.strokeStyle = 'rgba(12,10,18,.4)'; g.lineWidth = 5; for (const f of [0.72, 0.3]) { g.beginPath(); g.arc(w.circle.x, w.circle.y, w.circle.r * f, 0.3, TAU - 0.2); g.stroke(); } }
       for (const p of w.ponds) if (near(p.x, p.y, p.r * 1.5)) this.pond(g, p, scale);
       for (const b of this.sim.burrows) if (near(b[0], b[1], 40)) this.hole(g, b);
       this.stillShadows(g, near);
+      for (const o of w.rocks) if (near(o.x, o.y, o.r * 1.4)) { const s = (o.r * 2.75); g.drawImage(this.art.rocks[o.kind].c, o.x - s / 2, o.y - s / 2, s, s); }
       if (far) {
         const v = this.sim.growth, A = this.art.plants;
         w.eachPlantNear(x0 + span / 2, y0 + span / 2, span * 0.75 + 40, (k, p) => { if (v[k] < 0.08) return; const s = 58 * p.size * (0.4 + 0.6 * v[k]); g.drawImage(A[p.kind][0].c, p.x - s / 2, p.y - s / 2, s, s); });
@@ -127,7 +131,7 @@
     }
     pond(g, p, scale) {
       const k = p.level < 0.1 ? 0 : Math.sqrt(p.level), lw = Math.max(1, 0.5 / scale), r = new Rng(Math.round(p.x));
-      this.round(g, p, 1.07, 2, 1); g.fillStyle = '#23222e'; g.fill(); g.strokeStyle = 'rgba(12,10,18,.8)'; g.lineWidth = 3 * lw; g.stroke();
+      this.round(g, p, 1.07, 2, 1); g.fillStyle = I.ground[0]; g.fill(); g.fillStyle = 'rgba(12,10,18,.3)'; g.fill(); g.strokeStyle = 'rgba(12,10,18,.8)'; g.lineWidth = 3 * lw; g.stroke();
       // A line for every place the water used to reach
       for (let i = 1; i < 6; i++) { const q = 1.02 - i * 0.15; if (q < k) break; this.round(g, p, q, 3, i); g.strokeStyle = `rgba(147,150,170,${0.4 - i * 0.05})`; g.lineWidth = 1.6 * lw; g.setLineDash([26, 9 + i * 5]); g.stroke(); g.setLineDash([]); }
       if (k < 0.8 && scale > 0.3) {
@@ -139,9 +143,40 @@
       this.round(g, p, k, 1.5, 4); g.fillStyle = I.water; g.fill(); g.strokeStyle = I.line; g.lineWidth = 6 * lw; g.stroke(); g.strokeStyle = I.waterLine; g.lineWidth = 2 * lw; g.stroke();
       this.round(g, p, k * 0.93, 3, 8); g.strokeStyle = 'rgba(147,165,179,.35)'; g.lineWidth = 1.4 * lw; g.setLineDash([60, 34, 18, 40]); g.stroke(); g.setLineDash([]);
     }
+    // Things that were here before. None of them is explained.
+    landmark(g, l, near) {
+      const r = new Rng(l.seed), INK = 'rgba(12,10,18,.62)', DARK = 'rgba(12,10,18,.34)';
+      if (l.kind === 'footprints') { // it walked this far
+        for (let i = -4; i <= 4; i++) {
+          const s = i % 2 ? 1 : -1, bend = i * 0.05, x = l.x + Math.cos(l.a + bend) * i * 135 - Math.sin(l.a) * 62 * s, y = l.y + Math.sin(l.a + bend) * i * 135 + Math.cos(l.a) * 62 * s, seed = new Rng(l.seed + i);
+          if (this.at(this.E, x, y) < 60) continue;
+          g.save(); g.translate(x, y); g.rotate(l.a + bend + s * 0.12); g.lineWidth = 3.4; g.strokeStyle = INK; g.fillStyle = DARK;
+          for (const p of [H.ink.ring(40, 27, 10, seed, 0.08), ...[-0.62, 0, 0.62].map((a) => H.ink.ring(17, 9, 8, seed, 0.1, 60 - Math.abs(a) * 17, a * 46))]) { g.beginPath(); H.ink.closed(g, p); g.fill(); g.stroke(); }
+          g.restore();
+        }
+        return;
+      }
+      g.save(); g.translate(l.x, l.y); g.rotate(l.a);
+      if (l.kind === 'crater') {
+        for (const [f, c, o] of [[1, I.ground[3], 0], [0.86, I.ground[1], 0.03], [0.55, I.ground[0], 0.1]]) H.ink.shape(g, H.ink.ring(l.r * f, l.r * f * 0.86, 13, r, 0.13, l.r * o, l.r * o), { fill: c, line: 3.4 }, r);
+        for (let i = 0; i < 26; i++) { const a = r.next() * TAU, d = l.r * r.range(0.58, 0.66), e = l.r * r.range(0.7, 0.82); brush(g, [[Math.cos(a) * d, Math.sin(a) * d * 0.86], [Math.cos(a) * e, Math.sin(a) * e * 0.86]], 3, 1, INK, r); }
+        for (let i = 0; i < 34; i++) { const a = r.next() * TAU, d = l.r * r.range(1.06, 1.12), e = l.r * r.range(1.25, 1.85); brush(g, [[Math.cos(a) * d, Math.sin(a) * d], [Math.cos(a) * e, Math.sin(a) * e]], 4.5, 0.5, INK, r); }
+      } else if (l.kind === 'bones') { // many lay down in the same place
+        for (let i = 0; i < 46; i++) { const a = r.next() * TAU, d = Math.sqrt(r.next()) * l.r * 1.25, s = r.pick(this.art.marks.bone), k = r.range(0.7, 1.7); g.save(); g.translate(Math.cos(a) * d, Math.sin(a) * d); g.rotate(r.next() * TAU); g.drawImage(s.c, (-s.w * k) / 2, (-s.h * k) / 2, s.w * k, s.h * k); g.restore(); }
+      } else if (l.kind === 'gouges') { // five lines, side by side, deep
+        for (let i = -2; i <= 2; i++) { const L = l.r * r.range(1.2, 1.75), y = i * 42, p = [[-L, y + i * 14], [-L * 0.3, y - 14], [L * 0.4, y - 8], [L, y + i * 9 + 16]]; brush(g, p, 8, 25, I.ground[0], r, 0.1); brush(g, p.map(([x, q]) => [x, q - 5]), 4, 12, I.line, r, 0.12); }
+      } else { // one tree, long dead, and nothing near it
+        g.fillStyle = 'rgba(12,10,18,.26)'; g.beginPath(); H.ink.closed(g, H.ink.ring(l.r, l.r * 0.9, 14, r, 0.12)); g.fill();
+        const limb = (x, y, a, L, w, d) => { const b = r.range(-0.45, 0.45), p = [[x, y], [x + Math.cos(a) * L * 0.5, y + Math.sin(a) * L * 0.5], [x + Math.cos(a + b) * L, y + Math.sin(a + b) * L]]; out.push([p, w]); if (d < 3) for (const s of [-0.5, 0.45]) limb(p[2][0], p[2][1], a + b + s, L * r.range(0.55, 0.72), w * 0.58, d + 1); }, out = [];
+        for (let i = 0, t = r.next() * TAU; i < 5; i++) limb(0, 0, t + (i / 5) * TAU + r.range(-0.3, 0.3), l.r * 0.42, 19, 0);
+        for (const [p, w] of out) brush(g, p, w + 6, w * 0.6 + 5, I.line, r, 0.12);
+        for (const [p, w] of out) brush(g, p, w, w * 0.6, I.boneShade, r, 0.12);
+      }
+      g.restore();
+    }
     hole(g, b) {
       const r = new Rng(Math.round(b[0])); g.save(); g.translate(b[0], b[1]);
-      H.ink.shape(g, H.ink.ring(19, 15, 10, r, 0.12), { fill: '#4b4d5e', shade: '#2f3040', shadeAt: [0, -4], line: 1.8 }, r);
+      H.ink.shape(g, H.ink.ring(19, 15, 10, r, 0.12), { fill: I.ground[3], shade: I.ground[1], shadeAt: [0, -4], line: 1.8 }, r);
       g.fillStyle = I.line; g.beginPath(); g.ellipse(0, 1, 9, 7, 0, 0, TAU); g.fill();
       for (let i = 0; i < 9; i++) { const a = r.next() * TAU; brush(g, [[Math.cos(a) * 14, Math.sin(a) * 11], [Math.cos(a) * 25, Math.sin(a) * 21]], 1.5, 0.3, I.line, r); }
       g.restore();
@@ -154,6 +189,12 @@
         const dx = t.h * sx * 0.45, dy = t.h * sy * 0.45; if (!near(t.x + dx, t.y + dy, 170)) continue;
         const q = t.r * 1.15; g.drawImage(this.art.trees[t.kind][0].c, t.x + dx - q, t.y + dy - q, q * 2, q * 2); g.lineWidth = 7; g.beginPath(); g.moveTo(t.x, t.y); g.lineTo(t.x + dx * 0.6, t.y + dy * 0.6); g.stroke();
       }
+      g.beginPath();
+      for (const o of w.rocks) { // a long flat shadow, wound one way so that neighbours merge
+        const h = o.r * 0.75, dx = sx * h, dy = sy * h; if (!near(o.x + dx / 2, o.y + dy / 2, o.r * 2)) continue;
+        const a = Math.atan2(dy, dx), r = o.r * 1.02; g.moveTo(o.x + Math.cos(a + Math.PI / 2) * r, o.y + Math.sin(a + Math.PI / 2) * r); g.arc(o.x, o.y, r, a + Math.PI / 2, a + Math.PI * 1.5); g.arc(o.x + dx, o.y + dy, r * 0.8, a - Math.PI / 2, a + Math.PI / 2); g.closePath();
+      }
+      g.fill();
       let any = false; g.beginPath();
       for (let i = 0; i < s.length - 1; i++) {
         const p = s[i], n = s[i + 1]; if (!p.r || !n.r || !near(p.x, p.y, 480)) continue; any = true;

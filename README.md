@@ -12,6 +12,19 @@ Open `index.html` in a browser. There is nothing to install or build.
 - The world is saved in the browser. When you come back it first lives through the time you were away, up to two hours.
 - `index.html?new` starts another world and forgets the last one. `?seed=123` opens a particular one.
 
+## Maps
+
+Every new world is a new map. The seed draws one of each:
+
+- **Land:** slab, round, long, crescent, twins, pit, shards, torn
+- **Forest:** one side, groves, around the rim, in the heart, bands, sparse
+- **Water:** a lake, two lakes, pools, a string of pools, scarce
+- **Stone:** a few, ridges, heaps, broken ground, a circle, none
+- **The dead thing:** fallen, curled, straight, shattered, small
+- **Colour:** seven, plus marks that nobody explains
+
+A map where any water cannot be reached, or with too little room, is thrown away and drawn again. "new map" in the panel (press twice) replaces the current world. The panel shows the map's number, and `?seed=` with that number opens the same map again.
+
 ## Who lives there
 
 Nothing acts at random. Every creature has needs, senses and a memory, and does whatever it needs most.
@@ -29,6 +42,7 @@ Nothing acts at random. Every creature has needs, senses and a memory, and does 
 | File | What it does |
 |---|---|
 | `js/config.js` | Tunable numbers and colours |
+| `js/plan.js` | The cards a map is drawn from |
 | `js/world.js` | The land: the dead thing, water, forest, plants, pathfinding. Follows from the seed alone |
 | `js/sim.js` | Time, movement, plants, omens, saving. Knows nothing about camera, drawing or sound |
 | `js/life/*.js` | One file per kind of creature: what it needs, senses and decides |
@@ -52,7 +66,7 @@ When testing is over, set `time.controls` to `false` in `js/config.js`. The pane
 ## Tests
 
 ```bash
-node --test tests/sim.test.js
+node --test tests/*.test.js
 node tests/sound.js   # needs playwright: is everything audible on small speakers?
 ```
 

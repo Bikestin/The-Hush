@@ -11,25 +11,78 @@
       this.seed = seed >>> 0;
       this.size = C.world.size;
       this.noise = makeNoise(this.seed);
-      const rng = new Rng(this.seed ^ 0x9e3779b9);
-      this.forestDir = rng.next() * TAU;
-      this.makeDeadThing(rng);
-      this.makeWater(rng);
+      // A plan can turn out badly: water out of reach, the land cut in two. Then think again.
+      for (this.tries = 1; ; this.tries++) {
+        const rng = new Rng((this.seed ^ 0x9e3779b9) + (this.tries - 1) * 7919);
+        this.plan = H.plan(rng, this.size, this.tries <= 40 ? new Rng(this.seed ^ 0x51ed270b).next() : null);
+        this.windDir = rng.next() * TAU;
+        this.shift = rng.range(0, 500);
+        this.keepClear = rng.range(130, 420);
+        this.spine = null; this.ponds = []; this.rocks = [];
+        this.edgeField = this.field((x, y) => this.plan.land(x, y) + (this.fbm(x / 430 + this.shift, y / 430) - 0.5) * this.plan.ragged + (this.noise(x / 90, y / 90) - 0.5) * 70);
+        if (this.makeDeadThing(rng)) {
+          this.woodField = this.field((x, y) => this.wood(x, y));
+          if (this.makeWater(rng)) { this.makeRocks(rng); if (this.makeNav() || this.tries > 60) { this.rng = rng; break; } }
+        }
+      }
+      const rng = this.rng; delete this.rng;
+      this.makeLandmarks(rng);
       this.makeTrees(rng);
       this.makePlants(rng);
-      const n = (this.navN = Math.ceil(this.size / C.world.navCell));
-      this.nav = new Uint8Array(n * n);
-      this.fixedNav = new Uint8Array(n * n);
+      this.setTime(0);
+    }
+
+    // Slow things are worked out once, on a grid, and read back smoothly.
+    field(fn) {
+      const c = 40, n = (this.fieldN = Math.ceil(this.size / c) + 1), F = new Float32Array(n * n);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) F[j * n + i] = fn(i * c, j * c);
+      return F;
+    }
+    read(F, x, y) {
+      const n = this.fieldN, u = clamp(x / 40, 0, n - 1.001), v = clamp(y / 40, 0, n - 1.001), i = u | 0, j = v | 0, fx = u - i, fy = v - j, k = j * n + i;
+      return (F[k] * (1 - fx) + F[k + 1] * fx) * (1 - fy) + (F[k + n] * (1 - fx) + F[k + n + 1] * fx) * fy;
+    }
+
+    makeNav() {
+      const n = (this.navN = Math.ceil(this.size / C.world.navCell)), N = n * n, F = (this.fixedNav = new Uint8Array(N)), wet = new Uint8Array(N);
+      this.nav = new Uint8Array(N);
       this.eachCell((i, x, y) => {
         const m = C.world.margin, s = this.size;
         let f = 0;
-        if (x < m || y < m || x > s - m || y > s - m || this.edge(x, y) < 190) f |= EDGE;
+        if (x < m || y < m || x > s - m || y > s - m || this.edge(x, y) < 170) f |= EDGE;
         const near = this.hullNear(x, y);
-        if (near && near.d < near.r + 42) f |= HULL;
+        if ((near && near.d < near.r + 42) || this.rockNear(x, y, 34)) f |= HULL;
         if (this.forestAt(x, y) > C.world.forestSolid) f |= FOREST;
-        this.fixedNav[i] = f;
+        F[i] = f;
+        if (this.ponds.some((p) => p !== this.deadPond && Math.hypot(p.x - x, p.y - y) < p.r * 1.3)) wet[i] = 1;
       });
-      this.setTime(0);
+      // The largest piece of open ground is the world. Whatever cannot be walked to from it is closed off.
+      const reach = (shut) => {
+        const id = new Int32Array(N), stack = []; let best = 0, most = 0, next = 0;
+        for (let k = 0; k < N; k++) {
+          if (id[k] || F[k] & shut || wet[k]) continue;
+          let size = 0; id[k] = ++next; stack.push(k);
+          while (stack.length) {
+            const q = stack.pop(), x = q % n, y = (q / n) | 0; size++;
+            for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const o = b * n + a; if (a >= 0 && b >= 0 && a < n && b < n && !id[o] && !(F[o] & shut) && !wet[o]) { id[o] = next; stack.push(o); } }
+          }
+          if (size > most) { most = size; best = next; }
+        }
+        for (let k = 0; k < N; k++) id[k] = id[k] === best ? 1 : 0;
+        return [id, most];
+      };
+      const [open, area] = reach(HULL | EDGE | FOREST);
+      this.area = area;
+      if (area < C.world.leastOpen) return false;
+      for (let k = 0; k < N; k++) if (!open[k] && !wet[k] && !(F[k] & (HULL | EDGE | FOREST))) F[k] |= FOREST;
+      const [roam] = reach(HULL | EDGE);
+      for (let k = 0; k < N; k++) if (!roam[k] && !wet[k] && !(F[k] & (HULL | EDGE))) F[k] |= EDGE;
+      // Every water must be worth walking to.
+      return this.ponds.every((p) => {
+        let sides = 0;
+        for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, d = p.r * 1.3 + 75; if (open[this.cellOf(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d)]) sides++; }
+        return sides >= 5;
+      });
     }
 
     eachCell(fn) {
@@ -45,52 +98,54 @@
 
     // ---- the dead thing -------------------------------------------------
     makeDeadThing(rng) {
-      const mid = this.size / 2, len = 2350, N = 46;
-      let a = this.forestDir + Math.PI / 2 + rng.range(-0.35, 0.35);
-      const bend = rng.range(0.75, 1.15) * (rng.next() < 0.5 ? -1 : 1);
-      this.gap = rng.range(0.57, 0.66);
-      const pts = [];
-      let x = 0, y = 0, cx = 0, cy = 0;
-      a -= bend / 2;
-      for (let i = 0; i <= N; i++) {
-        const u = i / N;
-        pts.push({ x, y, a, u });
-        const aa = a + bend * u + 0.22 * Math.sin(u * 7);
-        pts[i].a = aa;
-        x += (Math.cos(aa) * len) / N; y += (Math.sin(aa) * len) / N;
-        cx += pts[i].x; cy += pts[i].y;
+      const D = this.plan.dead, N = 46;
+      for (let t = 0; t < 90; t++) {
+        const len = D.len * (1 - 0.45 * (t / 90)), pts = [], a0 = rng.next() * TAU, wave = rng.range(0.05, 0.4);
+        let x = 0, y = 0, cx = 0, cy = 0;
+        for (let i = 0; i <= N; i++) {
+          const u = i / N, a = a0 + D.bend * u + wave * Math.sin(u * 7);
+          pts.push({ x, y, a, u });
+          x += (Math.cos(a) * len) / N; y += (Math.sin(a) * len) / N;
+          for (const g of D.gaps) if (u <= g.at && (i + 1) / N > g.at) { x += Math.cos(a + 1.4) * g.shift; y += Math.sin(a + 1.4) * g.shift; }
+        }
+        for (const p of pts) { cx += p.x / (N + 1); cy += p.y / (N + 1); }
+        const ox = rng.range(900, this.size - 900) - cx, oy = rng.range(900, this.size - 900) - cy;
+        for (const p of pts) { p.x += ox; p.y += oy; }
+        if (pts.some((p) => this.edge(p.x, p.y) < 330 - t)) continue;
+        this.dress(rng, pts, len, D);
+        return true;
       }
-      cx /= N + 1; cy /= N + 1;
-      const ox = mid - cx + rng.range(-160, 160), oy = mid - cy + rng.range(-160, 160);
-      const half = 0.052;
+      return false;
+    }
+    dress(rng, pts, len, D) {
+      const N = pts.length - 1, half = 0.045, big = clamp(Math.pow(len / 2350, 0.75), 0.55, 1);
       for (const p of pts) {
-        p.x += ox; p.y += oy;
-        // It is broken in one place, and the far part has shifted.
-        if (p.u > this.gap) { p.x += Math.cos(p.a + 1.4) * 70; p.y += Math.sin(p.a + 1.4) * 70; }
         const tail = 1 - smooth(0.55, 1, p.u) * 0.78, bow = smooth(-0.02, 0.1, p.u);
-        const broken = smooth(half, half + 0.05, Math.abs(p.u - this.gap));
-        p.r = 104 * tail * (0.55 + 0.45 * bow) * (Math.abs(p.u - this.gap) < half ? 0 : 0.5 + 0.5 * broken);
-        p.z = 128 * tail * (0.6 + 0.4 * bow);
+        let whole = 1;
+        for (const g of D.gaps) { const d = Math.abs(p.u - g.at); whole *= d < half ? 0 : 0.5 + 0.5 * smooth(half, half + 0.05, d); }
+        p.r = 104 * big * tail * (0.55 + 0.45 * bow) * whole;
+        p.z = 128 * big * tail * (0.6 + 0.4 * bow);
       }
       this.spine = pts;
       this.hullBox = [Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y))];
       this.ribs = [];
-      for (let i = 4; i < N - 1; i++) {
+      for (let i = 4; i < N - 1; i += len < 1750 ? 2 : 1) {
         const p = pts[i];
         if (!p.r) continue;
         for (const side of [-1, 1]) {
           const gone = rng.next();
+          if (gone < D.missing) continue;
           this.ribs.push({
             i, side, u: p.u,
-            reach: (p.r + 235 * (1 - smooth(0.5, 1, p.u) * 0.72)) * rng.range(0.93, 1.07),
-            top: p.z + 125 * (1 - smooth(0.5, 1, p.u) * 0.7),
-            cut: gone < 0.2 ? rng.range(0.3, 0.72) : 1,
+            reach: (p.r + 235 * big * (1 - smooth(0.5, 1, p.u) * 0.72)) * rng.range(0.93, 1.07),
+            top: p.z + 125 * big * (1 - smooth(0.5, 1, p.u) * 0.7),
+            cut: gone < D.missing + 0.2 ? rng.range(0.3, 0.72) : 1,
             lean: rng.range(-0.07, 0.07),
           });
         }
       }
       this.bow = pts[0];
-      this.deadCentre = pts[Math.floor(N * 0.36)];
+      this.deadCentre = pts.slice(Math.floor(N * 0.3)).find((p) => p.r) || pts[2];
     }
 
     // Nearest point of the spine, or null when nowhere near.
@@ -114,29 +169,91 @@
 
     // ---- water ----------------------------------------------------------
     makeWater(rng) {
-      const mid = this.size / 2;
-      const pond = (x, y, r) => ({
-        x, y, r, w: [rng.range(0.08, 0.2), rng.range(0.05, 0.12), rng.range(0.02, 0.06)],
+      const P = this.plan.water;
+      const pond = (x, y, r, lasting) => ({
+        x, y, r, w: [rng.range(0.06, 0.2), rng.range(0.04, 0.12), rng.range(0.02, 0.06)],
         p: [rng.next() * TAU, rng.next() * TAU, rng.next() * TAU],
-        period: rng.pair(C.world.pondPeriod), phase: rng.next() * TAU, base: 0.42, amp: 0.62, level: 1,
+        period: rng.pair(C.world.pondPeriod), phase: rng.next() * TAU, base: lasting ? 0.93 : 0.42, amp: lasting ? 0.07 : 0.62, level: 1,
       });
-      const la = this.forestDir + Math.PI + rng.range(-0.5, 0.5);
-      const lake = pond(mid + Math.cos(la) * 1720, mid + Math.sin(la) * 1720, 410);
-      lake.base = 0.93; lake.amp = 0.07;
-      this.ponds = [lake];
-      for (let tries = 0; this.ponds.length < C.world.ponds + 2 && tries < 4000; tries++) {
-        const a = rng.next() * TAU, d = rng.range(700, 2050), r = rng.range(105, 185);
-        const x = mid + Math.cos(a) * d, y = mid + Math.sin(a) * d;
-        const h = this.hullNear(x, y, 700);
-        if (h && h.d < h.r + r + 210) continue;
-        if (this.forestAt(x, y) > 0.3 || this.edge(x, y) < 420) continue;
-        if (this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + r + 480)) continue;
-        this.ponds.push(pond(x, y, r));
+      const fits = (x, y, r, gap) => {
+        if (this.edge(x, y) < r * 1.15 + 190 || this.forestAt(x, y) > 0.3) return false;
+        const h = this.hullNear(x, y, 800);
+        return !(h && h.d < h.r + r + 200) && !this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < (p.r + r) * 1.2 + gap);
+      };
+      const put = (r, lasting, gap = 420) => {
+        for (let t = 0; t < 700; t++) {
+          const x = rng.range(400, this.size - 400), y = rng.range(400, this.size - 400);
+          if (fits(x, y, r, t < 400 ? gap : 200)) { this.ponds.push(pond(x, y, r, lasting)); return true; }
+        }
+        return false;
+      };
+      if (!P.lakes.every((r) => put(r, true))) return false;
+      if (P.string) { // what is left of a river
+        let a = rng.next() * TAU, { x, y, r } = this.ponds[0];
+        for (let i = 0, miss = 0; i < P.string && miss < 24;) {
+          const q = rng.range(85, 135), d = (r + q) * 1.2 + rng.range(150, 230), b = a + rng.range(-0.5, 0.5) * (1 + miss / 5), nx = x + Math.cos(b) * d, ny = y + Math.sin(b) * d;
+          if (!fits(nx, ny, q, 130)) { miss++; continue; }
+          this.ponds.push(pond(nx, ny, q)); x = nx; y = ny; r = q; a = b; i++; miss = 0;
+        }
       }
+      for (let i = 0; i < P.ponds; i++) put(rng.range(95, 185), false);
+      if (this.ponds.length < 2) return false;
+      this.ponds[1].phase = Math.PI / 2; // one more is reliably full at the start
       // One of them dried up long before anyone looked.
-      const dead = (this.deadPond = this.ponds[this.ponds.length - 1]);
-      dead.base = 0; dead.amp = 0; dead.r = 190;
-      this.ponds[1].phase = Math.PI / 2; // and one is reliably full at the start
+      if (!put(rng.range(150, 230), false)) return false;
+      this.deadPond = this.ponds[this.ponds.length - 1];
+      this.deadPond.base = this.deadPond.amp = 0;
+      return true;
+    }
+
+    // ---- stone ----------------------------------------------------------
+    makeRocks(rng) {
+      const put = (x, y, r) => {
+        if (this.edge(x, y) < r + 60) return;
+        const h = this.hullNear(x, y, 800);
+        if ((h && h.d < h.r + r + 150) || this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.35 + r + 90)) return;
+        if (this.rocks.some((o) => Math.hypot(o.x - x, o.y - y) < (o.r + r) * 0.75)) return;
+        this.rocks.push({ x, y, r, a: rng.next() * TAU, kind: rng.int(5) });
+      };
+      const any = () => [rng.range(500, this.size - 500), rng.range(500, this.size - 500)];
+      for (const [kind, n] of this.plan.rocks) for (let k = 0; k < n; k++) {
+        let [x, y] = any();
+        if (kind === 'lone') put(x, y, rng.range(40, 85));
+        else if (kind === 'heap') for (let i = 0, m = 4 + rng.int(6); i < m; i++) { const a = rng.next() * TAU, d = rng.range(0, 250); put(x + Math.cos(a) * d, y + Math.sin(a) * d, rng.range(38, 110)); }
+        else if (kind === 'ridge') { // a wall with a few ways through
+          let a = rng.next() * TAU; const bend = rng.range(-0.12, 0.12);
+          for (let i = 0, m = 9 + rng.int(9); i < m; i++) { const r = rng.range(55, 105); if (i % 5 !== 4) put(x + rng.range(-25, 25), y + rng.range(-25, 25), r); a += bend + rng.range(-0.12, 0.12); x += Math.cos(a) * r * (i % 5 === 4 ? 2.6 : 1.7); y += Math.sin(a) * r * (i % 5 === 4 ? 2.6 : 1.7); }
+        } else if (kind === 'circle') { // set there. By something.
+          const R = rng.range(230, 330), m = 9 + rng.int(4); let free = true;
+          for (let t = 0; t < 60; t++, [x, y] = any()) { const h = this.hullNear(x, y, 900); free = this.edge(x, y) > R + 180 && this.forestAt(x, y) < 0.2 && !(h && h.d < h.r + R + 200) && !this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.35 + R + 120); if (free) break; }
+          if (free) { const gone = rng.int(m); for (let i = 0; i < m; i++) if (i !== gone) put(x + Math.cos((i / m) * TAU) * R, y + Math.sin((i / m) * TAU) * R, rng.range(30, 42)); this.circle = { x, y, r: R }; }
+        }
+      }
+    }
+    rockNear(x, y, margin = 0) {
+      for (const o of this.rocks) { const dx = x - o.x, dy = y - o.y, m = o.r + margin; if (dx < m && dx > -m && dy < m && dy > -m && dx * dx + dy * dy < m * m) return o; }
+      return null;
+    }
+    // Is there stone between these two?
+    hidden(x0, y0, x1, y1) {
+      const dx = x1 - x0, dy = y1 - y0, l = dx * dx + dy * dy || 1;
+      for (const o of this.rocks) {
+        const t = clamp(((o.x - x0) * dx + (o.y - y0) * dy) / l, 0, 1), ex = x0 + dx * t - o.x, ey = y0 + dy * t - o.y;
+        if (ex * ex + ey * ey < o.r * o.r * 0.6) return true;
+      }
+      return false;
+    }
+
+    // ---- marks nobody can account for -------------------------------------
+    makeLandmarks(rng) {
+      this.landmarks = [];
+      for (const kind of this.plan.landmarks) for (let t = 0; t < 80; t++) {
+        const x = rng.range(600, this.size - 600), y = rng.range(600, this.size - 600), h = this.hullNear(x, y, 700);
+        if (this.edge(x, y) < 330 || this.forestAt(x, y) > 0.25 || (h && h.d < h.r + 330) || this.rockNear(x, y, 230) || this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.3 + 260)) continue;
+        if (this.landmarks.some((o) => Math.hypot(o.x - x, o.y - y) < 700)) continue;
+        this.landmarks.push({ kind, x, y, a: rng.next() * TAU, seed: rng.int(1e6), r: rng.range(150, 230) });
+        break;
+      }
     }
 
     pondRadius(p, a) {
@@ -165,18 +282,14 @@
       });
     }
 
-    // Distance to where the land stops: a rounded, ragged shape, not a square.
-    edge(x, y) {
-      const m = this.size / 2, dx = Math.abs(x - m), dy = Math.abs(y - m);
-      const far = Math.pow(dx ** 3.4 + dy ** 3.4, 1 / 3.4);
-      return m - far + (this.fbm(x / 430, y / 430) - 0.5) * 420 + (this.noise(x / 90, y / 90) - 0.5) * 70;
-    }
+    // Distance to where the land stops
+    edge(x, y) { return this.read(this.edgeField, x, y); }
 
     // ---- growing things ---------------------------------------------------
-    forestAt(x, y) {
-      const m = this.size / 2, dx = (x - m) / m, dy = (y - m) / m;
-      const along = dx * Math.cos(this.forestDir) + dy * Math.sin(this.forestDir);
-      return smooth(0.36, 0.78, along + (this.fbm(x / 520, y / 520) - 0.5) * 0.75);
+    forestAt(x, y) { return this.read(this.woodField, x, y); }
+    wood(x, y) {
+      const f = smooth(0.36, 0.78, this.plan.forest(x, y, this.edge(x, y)) + (this.fbm(x / 520, y / 520) - 0.5) * 0.75), h = f > 0 && this.hullNear(x, y, 700);
+      return h ? f * smooth(this.keepClear * 0.4, this.keepClear, h.d - h.r) : f;
     }
 
     makeTrees(rng) {
@@ -189,6 +302,7 @@
         const h = this.hullNear(x, y);
         if (h && h.d < h.r + 60) continue;
         if (this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.3 + 30)) continue;
+        if (this.rockNear(x, y, 24)) continue;
         const r = rng.range(34, 70);
         if (this.trees.some((o) => Math.hypot(o.x - x, o.y - y) < (o.r + r) * 0.52)) continue;
         this.trees.push({ x, y, r, h: rng.range(110, 215), kind: rng.int(6), sway: rng.next() * TAU });
@@ -198,14 +312,16 @@
 
     makePlants(rng) {
       this.plants = [];
-      for (let t = 0; this.plants.length < C.world.plants && t < 80000; t++) {
+      const many = C.world.plants * clamp(this.area / 2100, 0.6, 1.1), patch = this.plan.patch;
+      for (let t = 0; this.plants.length < many && t < 80000; t++) {
         const x = rng.range(160, this.size - 160), y = rng.range(160, this.size - 160);
-        const rich = smooth(0.4, 0.68, this.fbm(x / 330 + 90, y / 330 + 40));
+        const rich = smooth(0.4, 0.68, this.fbm(x / patch + 90, y / patch + 40));
         if (rng.next() > 0.05 + rich || this.edge(x, y) < 180) continue;
         if (this.forestAt(x, y) > 0.7) continue;
         const h = this.hullNear(x, y);
         if (h && h.d < h.r + 22) continue;
         if (this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.12)) continue;
+        if (this.rockNear(x, y, 12)) continue;
         this.plants.push({ x, y, kind: rng.int(8), size: rng.range(0.7, 1.3), start: rng.range(0.3, 1) });
       }
       this.plantCell = 200;

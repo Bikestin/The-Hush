@@ -12,7 +12,7 @@
     stalker: HULL | WATER | EDGE, // the forest does not stop these
     skitter: HULL | WATER | EDGE,
   };
-  const SAVE_VERSION = 2;
+  const SAVE_VERSION = 3;
 
   class Sim {
     constructor(seed, saved) {
@@ -77,6 +77,8 @@
       this.beginPack(spot);
       this.pulse = { next: C.pulse.first, start: -1e9 };
       this.hush = { next: C.hush.first, end: -1e9 };
+      for (const c of this.creatures()) for (let i = 0; i < 60; i++) this.collide(c); // nobody begins inside a stone
+      for (const c of this.creatures()) { c.px = c.x; c.py = c.y; }
       this.oldTrails(spot);
     }
 
@@ -103,7 +105,7 @@
         const x = this.rng.range(400, w.size - 400), y = this.rng.range(400, w.size - 400), f = w.forestAt(x, y);
         if (f > 0.3 && f < 0.8 && !(w.nav[w.cellOf(x, y)] & MASK.mimic)) return { x, y };
       }
-      return { x: 500, y: 500 };
+      return this.somewhere();
     }
     farPlace(from, min) {
       const w = this.world;
@@ -111,7 +113,11 @@
         const x = this.rng.range(500, w.size - 500), y = this.rng.range(500, w.size - 500);
         if (!(w.nav[w.cellOf(x, y)] & (MASK.grazer)) && Math.hypot(x - from.x, y - from.y) > min) return { x, y };
       }
-      return { x: w.size / 2, y: 500 };
+      return this.somewhere();
+    }
+    somewhere() { // anywhere that can be stood on
+      const w = this.world, k = w.freeCell(w.deadCentre.x, w.deadCentre.y, MASK.grazer), c = C.world.navCell;
+      return { x: ((k % w.navN) + 0.5) * c, y: (((k / w.navN) | 0) + 0.5) * c };
     }
 
     // Paths worn long before now. The deepest leads to water that is not there.
@@ -151,7 +157,7 @@
 
     creatures() { return [...this.grazers, ...this.stalkers, ...this.skitters, this.mimic, this.last]; }
     // Which way the air moves. It carries smells, and everyone here knows it.
-    get wind() { return this.world.forestDir + 2.2 + Math.sin(this.now / 410) * 1.3; }
+    get wind() { return this.world.windDir + Math.sin(this.now / 410) * 1.3; }
 
     refreshWater() { this.world.setTime(Math.floor(this.step_ / 200) * 200 * C.time.step); }
 
@@ -234,6 +240,13 @@
       if (h && h.d < h.r + big) {
         const k = (h.r + big - h.d) * 0.3 / (h.d || 1);
         c.x += (c.x - h.x) * k; c.y += (c.y - h.y) * k;
+      }
+      const o = w.rockNear(c.x, c.y, big * 0.8);
+      if (o) { const dx = c.x - o.x, dy = c.y - o.y, d = Math.hypot(dx, dy) || 1, k = ((o.r + big * 0.8 - d) * 0.3) / d; c.x += dx * k; c.y += dy * k; }
+      const e = w.edge(c.x, c.y);
+      if (e < 80) { // back from the brink
+        const gx = w.edge(c.x + 40, c.y) - w.edge(c.x - 40, c.y), gy = w.edge(c.x, c.y + 40) - w.edge(c.x, c.y - 40), l = Math.hypot(gx, gy) || 1, k = Math.min(9, (80 - e) * 0.2) / l;
+        c.x += gx * k; c.y += gy * k;
       }
       if (c.kind !== 'last') {
         const q = w.waterNear(c.x, c.y, 4);

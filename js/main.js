@@ -48,7 +48,7 @@
   let away = 0, saved = 0;
   const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 0));
   // While catching up, the clock is written as if the missing time were still owed.
-  const save = () => { store.set({ at: Date.now() - owed * 1000, world: sim.save() }); saved = 0; };
+  const save = () => { if (leaving) return; store.set({ at: Date.now() - owed * 1000, world: sim.save() }); saved = 0; };
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => {
     sound.sleep(document.hidden);
@@ -56,6 +56,10 @@
     if (document.hidden) { save(); away = Date.now(); }
     else if (away) { owed = clamp(owed + (Date.now() - away) / 1000, 0, T.catchUpLimit); away = 0; then = performance.now(); }
   });
+
+  // Another seed, another place.
+  let leaving = false;
+  H.newMap = () => { leaving = true; location.href = location.pathname + (testing ? '?test&new' : '?new'); };
 
   // ---- the loop ----------------------------------------------------------------------
   let then = performance.now(), bank = 0, dark = 1, wasBehind = false;

@@ -3,11 +3,11 @@
   world: {
     size: 5200,
     margin: 260,          // creatures stay this far inside the edge
-    trees: 760,
+    trees: 860,
     plants: 2700,
     wearCell: 20,         // trail map resolution
     navCell: 80,          // pathfinding resolution
-    ponds: 5,             // besides the lake and the dead pond
+    leastOpen: 1000,      // walkable cells a map must have, or it is thrown away
     pondPeriod: [2400, 4600], // a pond fills and empties once in this time
     forestSolid: 0.64,    // forest density that grazers will not enter
   },

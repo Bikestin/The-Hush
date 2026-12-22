@@ -69,7 +69,7 @@
       add(was?.kind === 'land' ? 0 : K.weight.land, { kind: 'land' });
       add(was?.kind === 'dead' ? 0 : K.weight.dead, this.deadShot());
       if (was?.kind !== 'empty') {
-        const places = [...s.bodies.map((b) => [b.x, b.y]), ...s.leftPlaces.slice(-3), [s.world.deadPond.x, s.world.deadPond.y]];
+        const places = [...s.bodies.map((b) => [b.x, b.y]), ...s.leftPlaces.slice(-3), [s.world.deadPond.x, s.world.deadPond.y], ...s.world.landmarks.map((l) => [l.x, l.y])];
         for (const p of places) add(K.weight.empty / places.length, { kind: 'empty', x: p[0], y: p[1] });
       }
       // It prefers not to fly across the world every time.

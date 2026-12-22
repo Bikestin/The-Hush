@@ -12,7 +12,7 @@
       const h = this.herd, g = this.grazers, t = this.now, w = this.world, r = this.rng;
       if (g.length < c.strangersBelow) {
         if (!this.strangersAt) this.strangersAt = t + c.strangersAfter;
-        else if (t > this.strangersAt) this.strangersArrive();
+        else if (t > this.strangersAt - (g.length ? 0 : c.strangersAfter * 0.6)) this.strangersArrive();
       } else this.strangersAt = 0;
       if (!g.length) { h.mode = 'graze'; h.threat = null; return; }
 
@@ -56,7 +56,9 @@
         if (h.goal && !walkTo(h.goal, 30)) return;
         if (t < h.until) return;
         h.until = t + r.range(9, 18);
-        if (thirst > 0.52) return this.seekWater();
+        // The farther the water, the sooner they set out.
+        let far = 1e9; w.ponds.forEach((p, i) => { if (h.memory[i] > 0.2) far = Math.min(far, Math.hypot(p.x - cx, p.y - cy) - p.r); });
+        if (thirst > clamp(0.62 - (far * 2.2) / (c.speed * c.thirstTime), 0.24, 0.52)) return this.seekWater();
         if (this.foodNear(cx, cy, 330) < n * 1.4 + 5) return this.seekFood();
         let best = null, bs = -1e9;
         for (let i = 0; i < 6; i++) {
@@ -104,7 +106,7 @@
       if (this.world.forestAt(s.x, s.y) > 0.35) range *= 0.65;
       range *= 1 + 0.35 * Math.cos(angDiff(Math.atan2(g.y - s.y, g.x - s.x), this.wind)); // on the air
       range *= 1 + g.fear * 0.3;
-      return d < range;
+      return d < range && !this.world.hidden(g.x, g.y, s.x, s.y); // stone hides them entirely
     },
     // Run, stare, or carry on. Returns true while danger decides for them.
     watchForDanger(dt) {
@@ -219,7 +221,7 @@
     strangersArrive() {
       const r = this.rng, w = this.world;
       this.strangersAt = 0;
-      const a = w.forestDir + Math.PI + r.range(-1.2, 1.2), d = w.size * 0.4;
+      const a = r.next() * TAU, d = w.size * 0.4;
       const k = w.freeCell(w.size / 2 + Math.cos(a) * d, w.size / 2 + Math.sin(a) * d, MASK.grazer), n = w.navN;
       const x = ((k % n) + 0.5) * C.world.navCell, y = (((k / n) | 0) + 0.5) * C.world.navCell;
       if (!this.grazers.length) { const g = this.herd.guide; g.x = x; g.y = y; g.path = null; Object.assign(this.herd, { mode: 'graze', goal: null, cx: x, cy: y, dread: [] }); }

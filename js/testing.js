@@ -9,6 +9,13 @@
     const fold = document.createElement('button'), FOLD = 'hush.panel.folded';
     box.id = 'testing'; box.append(row, info, fold); fold.className = 'fold';
     const setFold = (on) => { box.classList.toggle('folded', on); fold.textContent = on ? 'speed' : 'hide'; fold.setAttribute('aria-expanded', !on); try { localStorage.setItem(FOLD, on ? 1 : 0); } catch { /* fine */ } };
+    // Another map, and the end of this one: so it asks twice.
+    const more = document.createElement('button'); more.textContent = 'new map';
+    let asked = 0;
+    more.addEventListener('click', () => {
+      if (Date.now() - asked < 4000) { more.textContent = 'making…'; return H.newMap(); }
+      asked = Date.now(); more.textContent = 'leave this one?'; setTimeout(() => { more.textContent = 'new map'; }, 4000);
+    });
     fold.addEventListener('click', () => { setFold(!box.classList.contains('folded')); fold.blur(); });
     let was = false; try { was = localStorage.getItem(FOLD) === '1'; } catch { /* fine */ } setFold(was);
     const self = { pace: 1, update };
@@ -17,6 +24,7 @@
       const b = document.createElement('button'); b.dataset.n = n; b.textContent = n ? `${n}×` : 'pause';
       b.addEventListener('click', () => { set(n); b.blur(); }); row.append(b);
     }
+    box.insertBefore(more, fold); more.className = 'fold';
     addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && SPEEDS[e.key] !== undefined) set(SPEEDS[e.key]); });
     document.body.append(box); set(1);
 
@@ -25,7 +33,7 @@
     function update(dt) {
       t += dt; n++; if (t < 0.5) return;
       const day = sim.now / H.config.time.day + H.config.time.startPhase, clock = (day % 1) * 24;
-      info.textContent = `day ${Math.floor(day) + 1}, ${String(Math.floor(clock)).padStart(2, '0')}:${String(Math.floor((clock % 1) * 60)).padStart(2, '0')} · grazers ${sim.grazers.length} · stalkers ${sim.stalkers.length} · skitters ${sim.skitters.length}\nherd: ${sim.herd.mode} · pack: ${sim.stalkers.length ? sim.pack.mode : 'none'} · ${Math.round(n / t)} fps · really ${((sim.now - from) / t).toFixed(0)}×${pen.remade ? ` · redrawn ${pen.remade}` : ''}${errors ? ` · errors ${errors}: ${last}` : ''}`;
+      info.textContent = `map ${sim.world.seed} · day ${Math.floor(day) + 1}, ${String(Math.floor(clock)).padStart(2, '0')}:${String(Math.floor((clock % 1) * 60)).padStart(2, '0')} · grazers ${sim.grazers.length} · stalkers ${sim.stalkers.length} · skitters ${sim.skitters.length}\nherd: ${sim.herd.mode} · pack: ${sim.stalkers.length ? sim.pack.mode : 'none'} · ${Math.round(n / t)} fps · really ${((sim.now - from) / t).toFixed(0)}×${pen.remade ? ` · redrawn ${pen.remade}` : ''}${errors ? ` · errors ${errors}: ${last}` : ''}`;
       t = n = 0; from = sim.now;
     }
     return self;

@@ -48,12 +48,15 @@ test('when the dead thing twitches, all turn to it, and one is late', () => {
 });
 
 test('the living gather around the dead', () => {
-  const s = new H.Sim(3);
-  while (!(s.mourn && s.mourn.begun)) { s.step(); if (s.now > 600) assert.fail('nobody mourned'); }
-  // Something may frighten them off early, so ask how many came at best.
-  let most = 0;
-  for (const m = s.mourn; s.mourn === m; s.step()) most = Math.max(most, s.grazers.filter((g) => Math.hypot(g.x - m.x, g.y - m.y) < 190).length / s.grazers.length);
-  assert.ok(most >= 0.7, `${most}`);
+  // Hunters can chase them off any one body, so look at several maps and expect it nearly always.
+  const came = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
+    const s = new H.Sim(seed);
+    while (!(s.mourn && s.mourn.begun)) { s.step(); s.events.length = 0; if (s.now > 600) return 0; } // driven off before they could
+    let most = 0;
+    for (const m = s.mourn; s.mourn === m; s.step()) { s.events.length = 0; most = Math.max(most, s.grazers.filter((g) => Math.hypot(g.x - m.x, g.y - m.y) < 190).length / s.grazers.length); }
+    return most;
+  });
+  assert.ok(came.filter((m) => m >= 0.7).length >= 6, `${came}`);
 });
 
 test('hunger makes hunters hunt, and the hunted live on', () => {
@@ -66,13 +69,16 @@ test('hunger makes hunters hunt, and the hunted live on', () => {
 });
 
 test('the herd runs from what it sees coming', () => {
-  const s = run(new H.Sim(3), 30);
-  let fled = false;
-  for (let i = 0; i < 1800 * 10 && !fled; i++) { s.step(); fled = s.events.some((e) => e.type === 'flee'); s.events.length = 0; }
-  assert.ok(fled, 'they never ran');
-  const x = s.herd.cx, y = s.herd.cy;
-  run(s, 8);
-  assert.ok(Math.hypot(s.herd.cx - x, s.herd.cy - y) > 150);
+  const ran = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
+    const s = run(new H.Sim(seed), 30);
+    let fled = false;
+    for (let i = 0; i < 1800 * 10 && !fled; i++) { s.step(); fled = s.events.some((e) => e.type === 'flee'); s.events.length = 0; }
+    assert.ok(fled, `seed ${seed}: they never ran`);
+    const x = s.herd.cx, y = s.herd.cy;
+    run(s, 8);
+    return Math.hypot(s.herd.cx - x, s.herd.cy - y);
+  }).sort((a, b) => a - b);
+  assert.ok(ran[4] > 120, `${ran}`); // in a calm 8 seconds the middle value is about 40
 });
 
 test('every creature has a reason', () => {

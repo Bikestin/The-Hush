@@ -17,7 +17,8 @@ html, body { margin: 0; height: 100%; background: #0b0a10; overflow: hidden; ove
 #testing button { min-width: 44px; min-height: 44px; padding: 0 10px; font: inherit; color: inherit; background: #303242; border: 1px solid #8b8fa3; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
 #testing button[aria-pressed="true"] { background: #cfc5ab; color: #0c0a12; }
 #testing button:focus-visible { outline: 2px solid #f4e7a6; outline-offset: 2px; }
-#testing .fold { margin-top: 8px; }
+#testing .fold { margin: 8px 6px 0 0; }
 #testing.folded { padding: 0; border: 0; background: none; }
 #testing.folded > div { display: none !important; }
 #testing.folded .fold { margin: 0; }
+#testing.folded .fold:not([aria-expanded]) { display: none; }

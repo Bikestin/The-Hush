@@ -28,7 +28,7 @@
       this.fog = Array.from({ length: L.mist }, (_, i) => ({ x: (i * 1777) % 6200, y: (i * 2903) % 6200, s: 1.1 + (i % 4) * 0.45, v: 9 + (i % 3) * 5, k: i % 4 }));
     }
     resize(w, h, ratio) { this.w = w; this.h = h; this.ratio = ratio; this.view.width = Math.round(w * ratio); this.view.height = Math.round(h * ratio); }
-    make() { this.art = H.makeArt(); this.land = new H.Land(this.sim, this.art); }
+    make() { this.art = H.makeArt(this.sim.world.plan.tint); this.land = new H.Land(this.sim, this.art); }
     remake() { this.make(); this.lost = false; this.remade++; if (this.paper) this.page(this.paper); }
     // Not every browser says so when it happens. The stone is solid in its middle; if it is not, it is gone.
     check() {

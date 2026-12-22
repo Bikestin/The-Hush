@@ -4,7 +4,7 @@
   const H = (globalThis.HUSH ||= {});
   const { TAU, Rng, lerp } = H.util;
   const { closed, shake, ring, brush, hatch, shape, sprite, frames, canvas } = H.ink;
-  const I = H.config.ink, B = H.config.bodies3d;
+  const I = { ...H.config.ink }, B = H.config.bodies3d;
   const SOFT = 'rgba(12,10,18,.52)';
 
   const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
@@ -133,7 +133,7 @@
   const folded = () => sprite(90, 80, 4, (g) => {
     const k = new Rng(5);
     shape(g, ring(24, 18, 9, k, 0.16), {
-      fill: '#4d5160', shade: '#33364a', shadeAt: [-2, -7], line: 2,
+      fill: I.ground[4], shade: I.ground[2], shadeAt: [-2, -7], line: 2,
       inside: (q) => { hatch(q, -22, 4, 22, 20, 0.8, 3, 0.7, SOFT, k); brush(q, [[-12, -9], [-4, -3], [-6, 5]], 1, 0.4, I.line, k); brush(q, [[8, -12], [6, -5], [12, 1]], 0.8, 0.3, I.line, k); },
     }, k);
   });
@@ -188,8 +188,8 @@
   function marks() {
     const L = 'rgba(12,10,18,.75)', out = {};
     const set = (name, n, w, h, draw) => { out[name] = Array.from({ length: n }, (_, i) => sprite(w, h, 3, (g) => draw(g, new Rng(50 + i * 31 + w)))); };
-    set('stone', 6, 40, 34, (g, k) => shape(g, ring(k.range(5, 14), k.range(4, 10), 7, k, 0.22), { fill: '#5d6072', shade: '#3a3c4d', shadeAt: [-1, -3], line: 1.5, inside: (q) => hatch(q, -14, 1, 14, 12, 0.8, 2.4, 0.5, L, k) }, k));
-    set('pebbles', 4, 40, 40, (g, k) => { for (let i = 0; i < 7; i++) shape(g, ring(k.range(1, 2.6), k.range(1, 2), 6, k, 0.2, k.range(-15, 15), k.range(-15, 15)), { fill: '#666a7c', line: 0.9 }, k); });
+    set('stone', 6, 40, 34, (g, k) => shape(g, ring(k.range(5, 14), k.range(4, 10), 7, k, 0.22), { fill: I.ground[4], shade: I.ground[2], shadeAt: [-1, -3], line: 1.5, inside: (q) => hatch(q, -14, 1, 14, 12, 0.8, 2.4, 0.5, L, k) }, k));
+    set('pebbles', 4, 40, 40, (g, k) => { for (let i = 0; i < 7; i++) shape(g, ring(k.range(1, 2.6), k.range(1, 2), 6, k, 0.2, k.range(-15, 15), k.range(-15, 15)), { fill: I.ground[4], line: 0.9 }, k); });
     set('hatch', 6, 70, 50, (g, k) => { for (let i = 0, n = 5 + k.int(5); i < n; i++) { const x = -22 + i * 5.4, l = k.range(9, 24), y = k.range(-5, 5); brush(g, [[x, y - l / 2], [x + l * 0.2, y], [x + l * 0.45, y + l / 2]], 1.3, 0.3, SOFT, k); } });
     set('grass', 5, 40, 34, (g, k) => { for (let i = 0; i < 7; i++) { const x = k.range(-7, 7); brush(g, [[x * 0.4, 6], [x, -2], [x * 1.9, -k.range(6, 12)]], 1.6, 0.3, i % 3 ? L : '#6d7a80', k); } });
     set('crack', 4, 90, 60, (g, k) => { const p = [[-36, k.range(-9, 9)]]; for (let i = 1; i < 7; i++) p.push([-36 + i * 12, p[i - 1][1] + k.range(-9, 9)]); brush(g, p, 2, 0.5, L, k); for (let i = 2; i < 5; i++) brush(g, [p[i], [p[i][0] + k.range(4, 10), p[i][1] + k.range(-16, 16)]], 1.2, 0.3, L, k); });
@@ -237,7 +237,22 @@
     return c;
   }
 
-  H.makeArt = () => ({
+  // Stone in this map's own grey: a face, a shadow side, ledges and cracks
+  const rock = (seed) => sprite(260, 260, 1.6, (g) => {
+    const k = new Rng(seed * 71 + 9), pts = ring(96, 96, 11, k, 0.13);
+    for (let i = 0; i < 9; i++) { const a = k.next() * TAU, d = k.range(98, 118); shape(g, ring(k.range(4, 11), k.range(4, 9), 6, k, 0.2, Math.cos(a) * d, Math.sin(a) * d), { fill: I.ground[4], line: 2.4 }, k); }
+    shape(g, pts, {
+      fill: I.ground[3], shade: I.ground[1], shadeAt: [8, -17], line: 5.5,
+      inside: (q) => {
+        q.save(); q.beginPath(); q.rect(-130, 18, 260, 120); q.clip(); hatch(q, -100, 10, 100, 100, 0.85, 9, 2, SOFT, k); q.restore();
+        for (const [f, dx, dy] of [[0.7, 6, -9], [0.42, 11, -17]]) shape(q, ring(96 * f, 90 * f, 9, k, 0.16, dx, dy), { fill: f > 0.5 ? I.ground[3] : I.ground[4], shade: I.ground[2], shadeAt: [3, -9], line: 3 }, k);
+        for (let i = 0; i < 4; i++) { const a = k.next() * TAU; let x = Math.cos(a) * 34, y = Math.sin(a) * 34; const p = [[x, y]]; for (let j = 0; j < 4; j++) { x += Math.cos(a) * 17 + k.range(-9, 9); y += Math.sin(a) * 17 + k.range(-9, 9); p.push([x, y]); } brush(q, p, 3.2, 0.8, I.line, k); }
+      },
+    }, k);
+  });
+
+  H.makeArt = (tint) => (Object.assign(I, H.config.ink, tint), {
+    rocks: Array.from({ length: 5 }, (_, i) => rock(i + 1)),
     grazer: { body: herdBody(B.grazer, I.grazer), heads: [0, 1, 2].map((m) => herdHead(B.grazer, I.grazer, m)) },
     mimic: { body: herdBody(B.mimic, I.mimic, true), heads: [0, 1, 2].map((m) => herdHead(B.mimic, I.mimic, m, true)) },
     stalker: { body: stalkerBody(B.stalker), heads: [0, 1, 2].map(stalkerHead) },

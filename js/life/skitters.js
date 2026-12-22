@@ -11,10 +11,11 @@
       this.burrows = []; this.skitters = [];
       for (let t = 0; this.burrows.length < c.burrows && t < 3000; t++) {
         const x = r.range(500, w.size - 500), y = r.range(500, w.size - 500);
-        if (w.nav[w.cellOf(x, y)] & MASK.skitter || w.forestAt(x, y) > 0.55 || this.foodNear(x, y, 260) < 6) continue;
+        if (w.nav[w.cellOf(x, y)] & MASK.skitter || w.forestAt(x, y) > 0.55 || this.foodNear(x, y, 260) < (t < 2000 ? 6 : 2)) continue;
         if (this.burrows.some((b) => Math.hypot(b[0] - x, b[1] - y) < 620)) continue;
         this.burrows.push([x, y]);
       }
+      if (!this.burrows.length) { const p = this.somewhere(); this.burrows.push([p.x, p.y]); }
       for (let i = 0; i < c.startCount; i++) this.addSkitter(i % this.burrows.length);
     },
     addSkitter(home) {
