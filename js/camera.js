@@ -30,7 +30,7 @@
     get fit() { return Math.min(this.w, this.h) / this.sim.world.size; }
 
     resize(w, h) {
-      this.w = w; this.h = h;
+      this.w = w; this.h = h; if (this.near) { this.lz = Math.log(this.nearZoom); return; }
       if (!this.shot) { this.lz = Math.log(this.fit * 1.15); this.shoot({ kind: 'land', hold: 5 }); }
     }
 
@@ -113,7 +113,7 @@
 
     // Something happened somewhere. Maybe it matters.
     notice(e) {
-      if (this.pace > 1 && this.queue.length > 1) return;
+      if (this.near || (this.pace > 1 && this.queue.length > 1)) return;
       const chance = K.notice[e.type];
       if (!chance || Math.random() > chance) return;
       const s = this.sim;
@@ -176,8 +176,17 @@
     }
 
     // ---- every frame ---------------------------------------------------------------------
+    // Down low, beside the wisp, a little ahead of where it is going. There is no way up.
+    get nearZoom() { return clamp(Math.sqrt(this.w * this.h) / C.wisp.view, 1.8, 4.4); }
+    stayNear(W) { this.near = W; this.x = W.x; this.y = W.y; this.vx = this.vy = this.vz = 0; this.lz = Math.log(this.nearZoom); }
+    beside(dt) {
+      const W = this.near, z = this.nearZoom * (1 - 0.1 * smooth(C.wisp.speed, C.wisp.hurry, W.speed)), t = this.time * 0.6;
+      if (Math.hypot(W.x - this.x, W.y - this.y) > 1200) { this.x = W.x; this.y = W.y; }
+      [this.x, this.vx] = damp(this.x, this.vx, W.x + W.vx * 0.42 + Math.sin(t) * 3, 0.5, dt); [this.y, this.vy] = damp(this.y, this.vy, W.y - 6 + W.vy * 0.42 + Math.sin(t * 0.77 + 1) * 3, 0.5, dt);
+      [this.lz, this.vz] = damp(this.lz, this.vz, Math.log(z), 1.4, dt);
+    }
     update(dt, alpha) {
-      this.time += dt;
+      this.time += dt; if (this.near) return this.beside(dt);
       const m = this.manual;
       if (m) {
         if (!m.held) m.idle += dt;

@@ -198,7 +198,7 @@
       this.updateBrimmers(dt);
       this.youngTribes();
       const m = this.mimic; if (m.state === 'hidden') m.tribe = this.nearHerd(m.x, m.y);
-      this.turnHerd(m.tribe || 0); this.updateMimic(dt);
+      this.turnHerd(m.tribe || 0); this.updateMimic(dt); if (this.wisp) this.mimicSeesWisp();
       this.turnHerd(this.nearHerd(this.last.x, this.last.y)); this.updateLast(dt); this.turnHerd(0);
       this.updateWild(dt);
       this.spread();
@@ -343,7 +343,7 @@
     save() {
       const bytes = (a, k) => { let s = ''; for (const v of a) s += String.fromCharCode(k ? Math.round(clamp(v, 0, 1) * k) : v); return btoa(s); };
       const out = { version: SAVE_VERSION, seed: this.world.seed, rng: this.rng.s };
-      for (const k of KEEP) out[k] = this[k];
+      for (const k of KEEP) out[k] = this[k]; if (this.wisp) out.wisp = { x: Math.round(this.wisp.x), y: Math.round(this.wisp.y) };
       out.growth = this.growth; for (const k of PACKED) out[k] = bytes(this[k], k === 'sort' ? 0 : 255);
       return JSON.stringify(out, (k, v) => (k === 'growth' ? v.map((x) => Math.round(x * 1e4) / 1e4) : v));
     }

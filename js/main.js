@@ -27,6 +27,8 @@
   const view = document.getElementById('view'), ear = document.getElementById('ear');
   const cam = new H.Camera(sim), pen = new H.Renderer(view, sim, cam), sound = new H.Sound();
   Object.assign(H, { sim, cam, pen, sound });
+  // ?test&watch is the old eye that wanders by itself, kept for looking at drawings.
+  if (testing && query.has('watch')) sim.wisp = null; else cam.stayNear(sim.wakeWisp());
 
   let level = 0, ratios = [];
   const resize = () => {
@@ -64,6 +66,15 @@
   H.newMap = () => { leaving = true; location.href = location.pathname + (testing ? '?test&new' : '?new'); };
 
   // ---- the loop ----------------------------------------------------------------------
+  const keys = new Set(), hand = { id: null, x: 0, y: 0, since: 0, goal: null, shift: false }; let heard = false, hideAt = 0;
+  // Which way does the player want to go?
+  const guide = (dt) => {
+    let dx = 0, dy = 0, fast = hand.shift; for (const k of keys) { dx += WAY[k][0]; dy += WAY[k][1]; }
+    if (!dx && !dy && hand.id !== null) {
+      const [x, y] = cam.project(sim.wisp.x, sim.wisp.y, C.wisp.height), px = hand.x - x, py = hand.y - y, d = Math.hypot(px, py), m = Math.min(innerWidth, innerHeight), k = clamp((d - 14) / (m * 0.16), 0, 1) / (d || 1); dx = px * k; dy = py * k; fast ||= d > m * 0.36;
+    } else if (!dx && !dy && hand.goal) { const G = hand.goal, px = G.at[0] - sim.wisp.x, py = G.at[1] - sim.wisp.y, d = Math.hypot(px, py), k = Math.min(1, d / 26) / (d || 1); dx = px * k; dy = py * k; if (d < 5 || (G.t += dt) > 6) hand.goal = null; }
+    sim.moveWisp(dx, dy, fast, dt);
+  };
   let then = performance.now(), bank = 0, dark = 1, wasBehind = false;
   const foot = (x, y, size, kind) => sound.foot(x, y, size, kind, cam);
   const silent = () => {}, panel = (testing || T.controls) && H.testPanel ? H.testPanel(sim, pen) : null;
@@ -100,6 +111,7 @@
     sim.events.length = 0;
 
     const alpha = clamp(bank / T.step, 0, 1);
+    if (sim.wisp && owed <= 0) guide(dt);
     cam.update(dt, alpha);
     pen.updateRigs(alpha, pace ? dt : 0, pace <= 5 ? foot : silent);
     pen.draw(dt, alpha, dark * dark * (3 - 2 * dark));
@@ -109,38 +121,21 @@
   requestAnimationFrame(frame);
 
   // ---- hands ----------------------------------------------------------------------------
-  const down = new Map();
-  let travelled = 0, spread = 0, lastMove = 0, heard = false, hideAt = 0;
+  // Hold anywhere, and it comes; farther away means faster. Tap, and it goes there. Or the arrow keys, or WASD, with shift.
   const wake = () => { document.body.classList.remove('idle'); clearTimeout(hideAt); hideAt = setTimeout(() => document.body.classList.add('idle'), 3000); };
   const hear = (on) => { sound.toggle(on); ear.setAttribute('aria-pressed', sound.on); heard = true; };
-  ear.addEventListener('click', () => hear());
-  view.addEventListener('pointerdown', (e) => {
-    view.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); wake();
-    if (down.size === 1) travelled = 0; else travelled = 99;
-    spread = 0; lastMove = e.timeStamp;
-  });
-  view.addEventListener('pointermove', (e) => {
-    wake();
-    const p = down.get(e.pointerId); if (!p) return;
-    const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
-    travelled += Math.abs(dx) + Math.abs(dy);
-    if (travelled < 7) return;
-    cam.drag(dx / down.size, dy / down.size, (e.timeStamp - lastMove) / 1000); lastMove = e.timeStamp;
-    if (down.size === 2) {
-      const [a, b] = [...down.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (spread) cam.pinch(d / spread, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-      spread = d;
-    }
-  });
+  ear.addEventListener('click', () => { hear(); ear.blur(); });
+  view.addEventListener('pointerdown', (e) => { if (hand.id !== null) return; try { view.setPointerCapture(e.pointerId); } catch { /* already gone */ } Object.assign(hand, { id: e.pointerId, x: e.clientX, y: e.clientY, since: e.timeStamp, goal: null }); wake(); });
+  view.addEventListener('pointermove', (e) => { wake(); if (e.pointerId === hand.id) { hand.x = e.clientX; hand.y = e.clientY; } });
   const up = (e) => {
-    if (!down.delete(e.pointerId)) return;
-    spread = 0;
-    if (!heard) hear(true); // browsers only allow sound after a touch
-    if (down.size) return;
-    if (e.type === 'pointerup' && travelled < 7) cam.click(e.clientX, e.clientY);
-    cam.release(e.timeStamp - lastMove > 90);
+    if (e.pointerId !== hand.id) return; hand.id = null; if (!heard) hear(true); // browsers only allow sound after a touch
+    if (e.type === 'pointerup' && e.timeStamp - hand.since < 260) hand.goal = { at: cam.toWorld(e.clientX, e.clientY), t: 0 };
   };
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-  view.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoomBy(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160) * 0.0022), e.clientX, e.clientY); }, { passive: false });
   view.addEventListener('contextmenu', (e) => e.preventDefault());
+  view.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
+  const WAY = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+  addEventListener('keydown', (e) => { if (e.shiftKey !== undefined) hand.shift = e.shiftKey; if (e.ctrlKey || e.metaKey || e.altKey || !WAY[e.code]) return; e.preventDefault(); keys.add(e.code); hand.goal = null; if (!heard) hear(true); });
+  addEventListener('keyup', (e) => { hand.shift = e.shiftKey; keys.delete(e.code); });
+  addEventListener('blur', () => { keys.clear(); hand.shift = false; hand.id = null; });
 })();

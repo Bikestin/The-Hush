@@ -94,6 +94,7 @@
       if (this.vesper && this.vesper.act !== 'gone' && near(this.vesper, 120 * k)) return this.vesper;
       for (const o of this.everyGrazer) if (o.v > 6 && near(o, f.grazer * k)) return o;
       if (this.mimic.act !== 'fold' && near(this.mimic, f.mimic * k)) return this.mimic;
+      if (this.wisp && near(this.wisp, (this.wisp.speed > 25 ? 84 : 26) * k)) return this.wisp; // hold still, and they come out again
       return null;
     },
     // Eaten whole. The only kind of ending that leaves nothing behind.

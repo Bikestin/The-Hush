@@ -108,7 +108,7 @@
       list.sort((a, b) => a.h - b.h);
       const small = sim.skitters.filter((s) => s.act !== 'gone' && seen(s.x, s.y, 20));
       this.mirrored(list, far); world();
-      this.shadows(list, small, alpha);
+      this.shadows(list, small, alpha); this.wispLow(dt, light);
       flat(); this.hull(seen, false); this.wildLife(seen, spin, alpha);
       for (const s of small) { const run = s.v > 14, f = (Math.floor(t * (run ? 14 : 3)) + s.id) % 3; spin(art.skitter[run ? 1 : 0][f], lerp(s.px, s.x, alpha), lerp(s.py, s.y, alpha), s.a, s.size * (run ? 1 + 0.07 * Math.sin(t * 26 + s.id) : 1) * Math.max(1, 0.42 / z)); }
       for (const r of list) if (r.kind !== 'last') this.creature(r, far);
@@ -129,14 +129,14 @@
       }
       if (sim.sky.mist > 0.02) { g.globalAlpha = 0.36 * sim.sky.mist; g.fillStyle = '#8d93a8'; g.fillRect(0, 0, this.w, this.h); }
       this.rain(dt, z); this.seasonTint(); this.hour(dt);
-      if (light < 0.98) { const M = this.moon(); g.globalAlpha = I.nightAlpha * (1 - light) * (1 - 0.16 * M[0] - 0.08 * M[1]); g.fillStyle = I.night; g.fillRect(0, 0, this.w, this.h); }
+      if (sim.wisp) this.gloom(light); else if (light < 0.98) { const M = this.moon(); g.globalAlpha = I.nightAlpha * (1 - light) * (1 - 0.16 * M[0] - 0.08 * M[1]); g.fillStyle = I.night; g.fillRect(0, 0, this.w, this.h); }
       g.globalCompositeOperation = 'lighter';
       for (const r of list) this.shine(r, light, z);
       this.hullShine(seen); this.fireShine(seen);
       for (const p of sim.garden) if (p.grow >= 1 && seen(p.x, p.y, 60)) { const [x, y] = cam.project(p.x, p.y, 6), q = Math.max(30 * z, 5); g.globalAlpha = 0.16 + 0.3 * (1 - light); g.drawImage(art.glow.root.c, x - q, y - q, q * 2, q * 2); }
       // Light behind the clouds, slow to come and slower to go
       const f = sim.now - sim.sky.flash; if (f >= 0 && f < 2.4) { g.globalAlpha = 0.17 * Math.sin(Math.min(1, f / 0.5) * Math.PI / 2) * (1 - smooth(0.6, 2.4, f)); g.fillStyle = '#9db0d8'; g.fillRect(0, 0, this.w, this.h); }
-      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; this.lamps(seen, alpha); g.setTransform(R, 0, 0, R, 0, 0);
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; this.lamps(seen, alpha); this.wispOver(light); g.setTransform(R, 0, 0, R, 0, 0);
       if (dark > 0) { g.fillStyle = `rgba(8,6,12,${dark})`; g.fillRect(0, 0, this.w, this.h); }
     }
 
@@ -363,9 +363,10 @@
         if (!seen(o.x, o.y, 190)) continue;
         const [a, b] = this.art.trees[o.kind], s = Math.sin(t * 0.5 + o.sway) * 3, c = Math.cos(t * 0.37 + o.sway * 2) * 3;
         let p = cam.project(o.x + s * 0.4, o.y + c * 0.4, o.h * 0.55), q = o.r * 1.25 * p[2]; if (p[0] < -q || p[1] < -q || p[0] > W + q || p[1] > Hh + q) continue;
-        g.drawImage(a.c, p[0] - q, p[1] - q, q * 2, q * 2);
-        p = cam.project(o.x + s, o.y + c, o.h); q = o.r * 1.1 * p[2]; g.drawImage(b.c, p[0] - q, p[1] - q, q * 2, q * 2);
+        const part = this.overWisp(p[0], p[1], q); g.globalAlpha = part; g.drawImage(a.c, p[0] - q, p[1] - q, q * 2, q * 2);
+        p = cam.project(o.x + s, o.y + c, o.h); q = o.r * 1.1 * p[2]; g.globalAlpha = Math.min(part, this.overWisp(p[0], p[1], q)); g.drawImage(b.c, p[0] - q, p[1] - q, q * 2, q * 2);
       }
+      g.globalAlpha = 1;
     }
   }
   H.Renderer = Renderer;

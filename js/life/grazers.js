@@ -327,6 +327,7 @@
       const Li = this.linger;
       if (Li && g.id === Li.id && t < Li.until) { this.halt(g, dt); g.act = 'mourn'; g.why = 'grief'; this.face(g, Li.x, Li.y, dt); return; }
 
+      if (this.wisp && this.mindsWisp(g, calf, sp, dt)) return;
       const pull = lerp(1, 0.6, Math.max(g.fear, this.season.cold * 0.8)); // in the cold they stand close
       const gx = mum ? mum.x + g.slot[0] * 0.3 : h.guide.x + g.slot[0] * pull, gy = mum ? mum.y + g.slot[1] * 0.3 : h.guide.y + g.slot[1] * pull;
       const away = Math.hypot(gx - g.x, gy - g.y);

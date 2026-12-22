@@ -261,6 +261,25 @@
   ills: { tickTime: 2100, spreads: 0.05, lasts: [120, 220], immune: 2400, harm: 0.0014 },
   wear: { perSecond: 0.022, fade: 1 / 5400 },
 
+  // The one who is played
+  wisp: {
+    size: 4.6,            // radius of its head; a grazer is 44 long
+    tail: 5.4,            // in heads
+    rise: 42,             // how strongly it burns upward
+    height: 9,
+    radius: 7,            // how near it can come to stone
+    speed: 74, hurry: 138, eager: 5.5, drag: 2.6,
+    brink: 60,            // how near the edge of the land
+    dim: 0.55,            // how low it burns when still
+    glow: 74,             // how far its light reaches
+    dark: 1.45, haze: 0.12, // night beyond that light, and how dim the distance is even by day
+    view: 285,            // how much of the land is in sight; larger is wider
+    beginNear: 330,
+    seen: 170, startles: 95, charm: 26, forget: 400, // the grazers: from where, how fast is too fast, how long it is interesting
+    followed: 34, boredFor: 90,                      // the hunters
+    lastSees: 330, lastLooks: 26,
+  },
+
   camera: {
     idleReturn: 10,
     lens: 1500,           // larger = flatter perspective
@@ -354,6 +373,7 @@
     tear: 0.6,
     forest: 0.16, shore: 0.17, hum: 0.075, // what a place sounds like when nobody is in it
     earshot: 1000,
+    wisp: 0.02,           // it hums, just
     windSilence: [45, 100], // now and then the wind simply stops
     windSilenceLength: [7, 14],
   },

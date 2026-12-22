@@ -57,6 +57,7 @@
         return;
       }
       if (this.light < c.restAt && L.goal && L.v < 20) { L.state = 'rest'; return; }
+      if (this.wisp && this.lastSeesWisp(L, dt)) return;
       if (!L.goal) L.goal = this.lastGoal();
       L.act = 'walk';
       if (this.go(L, L.goal[0], L.goal[1], c.speed, dt, 80)) {

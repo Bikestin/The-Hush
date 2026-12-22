@@ -46,7 +46,7 @@
   });
 
   // Which drawing belongs to this plant now
-  H.plantArt = (art, sim, k, kind, f) => { const s = sim.sort[k]; return !s ? art.plants[kind][f] : s === 2 ? art.sorts[2][kind & 3][sim.light < 0.3 ? 1 : 0] : art.sorts[s][kind & 3][f]; };
+  H.plantArt = (art, sim, k, kind, f) => { const s = sim.sort[k]; return !s ? art.plants[kind][f] : s === 2 ? art.sorts[2][kind & 3][sim.light < 0.3 || (sim.wisp && Math.hypot(sim.world.plants[k].x - sim.wisp.x, sim.world.plants[k].y - sim.wisp.y) < 58) ? 1 : 0] : art.sorts[s][kind & 3][f]; };
 
   // ---- the land's part: beds and burns, painted with the ground -----------------------------
   // A bed is never the same width twice. `k` is how much of it is wet.

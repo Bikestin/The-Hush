@@ -1,13 +1,15 @@
 # The Hush
 
-A world to watch from straight above. It lives whether or not anyone is there.
+A world to wander as a very small flame. It lives whether or not anyone is there.
 
 Open `index.html` in a browser. There is nothing to install or build.
 
-## Watching
+## Playing
 
-- Leave it alone and the camera wanders by itself.
-- Drag to pan, scroll or pinch to zoom, click a creature to follow it. After 10 seconds idle the camera takes over again.
+- You are the wisp: a very small blue flame. The view stays low beside it; there is no way to look from above.
+- Arrow keys or WASD to move, Shift to hurry. Or hold anywhere and it comes, faster the farther away you hold; or tap, and it goes there.
+- It drifts over water and under trees and legs, not through stone. At night you see about as far as its light reaches.
+- The others notice it. Go slowly and they come to look; rush and they back away. Nothing can hurt it yet, and it cannot do anything to them yet.
 - Sound starts with the first click or touch, because browsers require one. The small ring in the corner turns it off and on.
 - The world is saved in the browser. When you come back it first lives through the last fifteen minutes you were away, which takes a few seconds. Anything before that passes in lives instead of steps: the old die, their descendants stand where they stood, bones gather, lakes shift, the forest has moved.
 - `index.html?new` starts another world and forgets the last one. `?seed=123` opens a particular one.
@@ -86,7 +88,9 @@ The world can be drawn in two ways: `ink` (the first, and what you get unless yo
 | `js/tribes.js` | Two herds and two packs, and what happens where they meet |
 | `js/ages.js` | Paths, bones, dens, the slow changes, the creeping forest, long absences |
 | `js/life/*.js` | One file per kind of creature: what it needs, senses and decides. `selves.js` is what makes each one different, `unease.js` the rare and unexplained |
-| `js/camera.js` | What to look at, and how to get there |
+| `js/life/wisp.js` | The one who is played: how it moves, and what the others make of it |
+| `js/wisp-look.js` | How it is drawn, its light, and the dark beyond it |
+| `js/camera.js` | Stays beside the wisp. Without one (`?test&watch`) it wanders from thing to thing by itself, which is useful for looking at drawings |
 | `js/rig.js` | Walking: feet, spine, neck. Only for show |
 | `js/ink.js`, `js/art.js` | The pen, and every drawing, made once at the start |
 | `js/land.js` | The ground, painted in pieces and reused |

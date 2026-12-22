@@ -212,6 +212,7 @@
       }
 
       if (this.tipOver(s, place, dt)) return;
+      if (this.wisp && this.wondersWisp(s, place, dt)) return;
 
       if (P.mode === 'rest') {
         if (this.court(s, dt) || this.practise(s, dt)) return;

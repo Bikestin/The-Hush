@@ -17,7 +17,7 @@
       asked = Date.now(); more.textContent = 'leave this one?'; setTimeout(() => { more.textContent = 'new map'; }, 4000);
     });
     fold.addEventListener('click', () => { setFold(!box.classList.contains('folded')); fold.blur(); });
-    let was = false; try { was = localStorage.getItem(FOLD) === '1'; } catch { /* fine */ } setFold(was);
+    let was = false; try { was = localStorage.getItem(FOLD) === '1'; } catch { /* fine */ } setFold(was || innerWidth < 700 || innerHeight < 480); // on a phone it would lie on top of the wisp
     const self = { pace: 1, update };
     const set = (n) => { self.pace = n; for (const b of row.children) b.setAttribute('aria-pressed', Number(b.dataset.n) === n); };
     for (const n of SPEEDS) {

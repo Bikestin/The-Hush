@@ -105,6 +105,10 @@
         this.wind.gain.setTargetAtTime(stopped ? 0 : quiet ? S.wind * 0.05 : S.wind * gust, now, stopped ? 0.12 : 2);
         this.drone.gain.setTargetAtTime(stopped || quiet ? 0 : S.drone * (0.35 + 0.65 * smooth(-0.4, 1, Math.sin(t * 0.42))) * (1.25 - 0.5 * sim.light), now, stopped ? 0.15 : 1.2);
         this.world.gain.setTargetAtTime(sim.hushed ? 0 : 1, now, sim.hushed ? 0.1 : 1.2);
+        if (sim.wisp) { // a thin note, clearer the faster it goes
+          if (!this.hum2) { this.hum2 = this.ctx.createGain(); this.hum2.gain.value = 0; this.hum2.connect(this.space); this.hum2.connect(this.world); this.notes = [[587, 0.6], [880.6, 0.4], [1319, 0.16]].map(([hz, amp]) => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.value = hz; g.gain.value = amp; o.connect(g); g.connect(this.hum2); o.start(); return [o, hz]; }); }
+          const v = clamp(sim.wisp.speed / 130, 0, 1); this.hum2.gain.setTargetAtTime(sim.hushed ? 0 : S.wisp * (0.12 + v) * (0.7 + 0.3 * Math.sin(t * 1.9)), now, 0.35); for (const [o, hz] of this.notes) o.frequency.setTargetAtTime(hz * (1 + 0.05 * v + 0.007 * Math.sin(t * 2.7 + hz)), now, 0.3);
+        }
         if (cam && sim.world) {
           const w = sim.world, up = clamp(1.25 - 0.4 / cam.zoom, 0, 1), wood = up * w.forestAt(cam.x, cam.y); let wash = 0; for (const p of w.ponds) if (p.level > 0.05) wash = Math.max(wash, 1 - Math.abs(Math.hypot(p.x - cam.x, p.y - cam.y) - p.r * Math.sqrt(p.level)) / 420); const h = w.hullNear(cam.x, cam.y, 700), old = h ? up * smooth(560, 60, h.d - h.r) : 0; this.wood = wood;
           this.place.forest.gain.setTargetAtTime(stopped ? 0 : S.forest * wood * (0.5 + gust * 0.7), now, 1.2);
