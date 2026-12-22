@@ -335,8 +335,8 @@
     },
     glints(p) { // scratches in the black
       const g = this.g, k = Math.sqrt(p.level); g.strokeStyle = I.waterLine; g.lineWidth = 1.1; g.beginPath();
-      for (let i = 0; i < 15; i++) { const v = this.time * 0.04 + i * 0.37, a = i * 2.4 + Math.floor(v), d = p.r * k * (0.12 + 0.052 * i), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, l = Math.sin((v % 1) * Math.PI) * (10 + (i % 4) * 7); for (let j = 0; j < 2 + (i % 2); j++) { g.moveTo(x - l + j * 5, y + j * 3.4); g.lineTo(x + l - j * 7, y + j * 3 - 1); } }
-      g.globalAlpha = 0.42; g.stroke(); g.globalAlpha = 1;
+      for (let i = 0; i < 8; i++) { const v = this.time * 0.03 + i * 0.37, a = i * 2.4 + Math.floor(v), d = p.r * k * (0.12 + 0.052 * i), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, l = Math.sin((v % 1) * Math.PI) * (10 + (i % 4) * 7); for (let j = 0; j < 2 + (i % 2); j++) { g.moveTo(x - l + j * 5, y + j * 3.4); g.lineTo(x + l - j * 7, y + j * 3 - 1); } }
+      g.globalAlpha = 0.3; g.stroke(); g.globalAlpha = 1;
     },
   });
 })();

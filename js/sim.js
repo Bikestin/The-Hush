@@ -317,7 +317,7 @@
     foodNear(x, y, r) {
       let n = 0;
       this.world.eachPlantNear(x, y, r, (k) => { if (this.growth[k] > C.plants.food && this.sort[k] !== 1) n++; });
-      return n;
+      return n * C.plants.worth;
     }
 
     // ---- the ground ---------------------------------------------------------------------------
@@ -356,6 +356,7 @@
       const same = growth.length === w.plants.length; this.growth = same ? growth : w.plants.map((p) => p.start);
       this.wearN = Math.ceil(w.size / C.world.wearCell); this.wear = part(wear); if (ruts) this.ruts = part(ruts);
       this.updateSeason();
+      if (!same) { for (const o of [...this.everyGrazer, ...this.skitters]) o.plant = -1; if (this.vesper) { this.vesper.plant = -1; this.vesper.goal = null; } } // what they were walking to is not there
       if (!soil || !same) { this.beginFlora(); this.flow = this.frost = 0; } else { this.soilBase(); this.soil = part(soil); this.sort = open(sort); this.burnt = part(burnt); }
     }
     static load(text) {

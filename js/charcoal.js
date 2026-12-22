@@ -25,7 +25,7 @@
     plant: ['#3b3933', '#282622', '#d5cfbf'], bloom: '#e2dbc9', tree: ['#0c0b0a', '#1d1b19', '#38342f'],
     glow: [150, 146, 132], lastGlow: [206, 174, 112], deadGlow: [150, 156, 166], stareGlow: [236, 228, 200], night: '#050506', nightAlpha: 0.5,
   });
-  Object.assign(C.look, { boil: 6, shadowAlpha: 0.62, mimicShadow: 1.75 });
+  Object.assign(C.look, { boil: 4, shadowAlpha: 0.62, mimicShadow: 1.75 });
 
   // Colour does not survive here, except old red and a little lamplight.
   const seen = new Map(), grey = (r, g, b) => {

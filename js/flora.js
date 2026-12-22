@@ -61,7 +61,7 @@
     // ---- fire ---------------------------------------------------------------------------
     fuel(k) {
       const w = this.world, n = w.navN, s = C.world.navCell; if (w.nav[k] & (H.block.HULL | H.block.WATER) || this.burnt[k] > 0.15) return 0;
-      let v = w.forestAt(((k % n) + 0.5) * s, (((k / n) | 0) + 0.5) * s) * 1.1; for (const i of w.cellPlants(k)) v += this.growth[i] * 0.16; return Math.min(1.3, v);
+      let v = w.forestAt(((k % n) + 0.5) * s, (((k / n) | 0) + 0.5) * s) * 1.1; for (const i of w.cellPlants(k)) v += this.growth[i] * 0.16 * c.worth; return Math.min(1.3, v);
     },
     ignite(x, y) { return this.light_(this.world.cellOf(x, y)); },
     light_(k) {

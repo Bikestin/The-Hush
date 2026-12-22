@@ -18,7 +18,7 @@
         const q = P[i], a = P[i - 1]; q[1] -= c.rise * dt; const dx = q[0] - a[0], dy = q[1] - a[1], d = Math.hypot(dx, dy) || 1; q[0] = a[0] + (dx / d) * seg; q[1] = a[1] + (dy / d) * seg;
       }
       const v = Math.min(1, W.speed / 60), e = 1 - Math.exp(-dt * 6), l = Math.hypot(W.vx, W.vy) || 1; this.look[0] += ((W.vx / l) * v - this.look[0]) * e; this.look[1] += ((W.vy / l) * v + 0.2 * (1 - v) - this.look[1]) * e;
-      this.owed += dt * (4 + 11 * Math.min(1.5, W.speed / c.speed));
+      this.owed += dt * (1.8 + 7 * Math.min(1.5, W.speed / c.speed));
       for (; this.owed > 1; this.owed--) { const n = ++this.n, a = hash(n) * TAU, d = c.size * (1.3 + hash(n + 0.3) * 1.5), petal = hash(n + 0.7) < 0.36; this.bits.push({ x: W.x + Math.cos(a) * d, y: W.y + Math.sin(a) * d * 1.2 - c.size * 0.6, vx: W.vx * 0.22 + (hash(n + 0.1) - 0.5) * 7, vy: W.vy * 0.22 - 5 - hash(n + 0.2) * 9, t: 0, life: 0.9 + hash(n + 0.5) * 1.5, s: petal ? 0.5 + hash(n + 0.9) * 0.45 : 0.12 + hash(n + 0.9) * 0.17, petal, a: (hash(n + 0.4) - 0.5) * 1.1, n }); }
       for (const b of this.bits) { b.t += dt; b.x += (b.vx + Math.sin(this.time * 3 + b.n) * 4) * dt; b.y += b.vy * dt; }
       if (this.bits.length) this.bits = this.bits.filter((b) => b.t < b.life);

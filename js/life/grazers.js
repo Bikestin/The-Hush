@@ -437,7 +437,7 @@
     choosePlant(g) {
       let best = -1, bs = 1e9;
       const w = this.world;
-      w.eachPlantNear(g.x, g.y, g.hunger > c.famished ? 330 : 190, (k, p, d) => {
+      w.eachPlantNear(g.x, g.y, g.hunger > c.famished ? 460 : 250, (k, p, d) => {
         if (this.growth[k] < C.plants.food * (g.hunger > c.famished ? 0.62 : 1) || !this.edible(k)) return;
         // Once ill, never again, and the young watch what the others leave alone. Unless there is nothing else.
         if (this.sort[k] === H.sorts.BITTER && g.bitter && g.hunger < 0.93) return;

@@ -4,7 +4,7 @@
     size: 5200,
     margin: 260,          // creatures stay this far inside the edge
     trees: 860,
-    plants: 2700,
+    plants: 1300,         // few, in clumps, with bare ground between
     wearCell: 20,         // trail map resolution
     navCell: 80,          // pathfinding resolution
     leastOpen: 1000,      // walkable cells a map must have, or it is thrown away
@@ -46,7 +46,7 @@
     biteFood: 0.15,
     peckish: 0.34,        // hungrier than this, one eats on the way, whatever the others are doing
     famished: 0.62,       // and hungrier than this, even beside the dead
-    biteDamage: 0.42,
+    biteDamage: 0.21,
     drinkTime: 16,        // parched to full
     sight: 300,
     mournTime: [52, 78],
@@ -113,7 +113,7 @@
     turn: 7,
     accel: 7,
     hungerTime: 260,
-    biteDamage: 0.16,
+    biteDamage: 0.08,
     range: 420,           // from its burrow
     fears: { stalker: 175, grazer: 46, last: 150, mimic: 40 },
     birthPerSecond: 1 / 95,
@@ -232,8 +232,9 @@
   hush: { first: 285, every: [240, 480], length: [7, 10], thenPulse: 0.4 },
 
   // regrow: seconds from a stump to full on ordinary soil in an ordinary season. Eaten land stays eaten for a while.
-  plants: { regrow: 1500, food: 0.45, dies: 0.4, seedsPerSecond: 5, bloomPerBody: 7, poison: 0.16, sickTime: 55 },
-  soil: { cell: 130, perBite: 0.05, heals: 0.03, dung: 0.05 },
+  // worth: how many ordinary mouthfuls-of-land one plant stands for, when anyone judges a place.
+  plants: { worth: 2.1, regrow: 1500, food: 0.45, dies: 0.4, seedsPerSecond: 5, bloomPerBody: 7, poison: 0.16, sickTime: 55 },
+  soil: { cell: 130, perBite: 0.1, heals: 0.03, dung: 0.05 },
   fire: { most: 90, burns: [13, 24], spread: 0.045, harm: 0.09, scar: 1500, strikeChance: 0.6 },
   // A year, in seconds, and which parts of it are dry and which are cold
   season: { year: 4560, start: 0.04, fade: 0.04, dry: [0.36, 0.66], cold: [0.67, 0.98] },
@@ -303,9 +304,13 @@
   },
 
   look: {
+    // How far the background steps back, so that the eye goes to what is alive. 0 is as drawn, 1 is gone.
+    settle: { plants: 0.5, sorts: 0.42, flowers: 0.15, blooms: 0.3, marks: 0.5 },
+    marks: 2900,          // pebbles, cracks and tufts on the whole land
+    prints: 0.42,         // how plain footprints are
     ratios: [1.75, 1.35, 1, 0.75], // canvas sharpness; steps down by itself if frames are slow
     slowFrame: 21,        // milliseconds
-    boil: 5,              // redrawn lines per second
+    boil: 3.5,            // redrawn lines per second
     tile: 512,            // pixels; the land is painted once in pieces
     tileLife: 45,         // seconds until a piece is quietly repainted
     spareTiles: 12,       // pieces kept beyond what is on screen

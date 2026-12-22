@@ -68,7 +68,7 @@
       if (s.hunger > 0.3 && this.hatch.length) { const o = this.hatch.find((q) => Math.hypot(q.x - s.x, q.y - s.y) < 170); if (o) { s.goal = [o.x, o.y]; s.act = 'walk'; s.why = 'hunger'; return; } }
       if (s.hunger > 0.35) {
         let best = -1, bs = 1e9;
-        this.world.eachPlantNear(s.x, s.y, 210, (k, p, d) => { if (this.growth[k] < 0.3 || !this.edible(k) || this.sort[k] === 1 || Math.hypot(p.x - b[0], p.y - b[1]) > c.range) return; const q = d + r.next() * 110; if (q < bs) { bs = q; best = k; } });
+        this.world.eachPlantNear(s.x, s.y, 280, (k, p, d) => { if (this.growth[k] < 0.3 || !this.edible(k) || this.sort[k] === 1 || Math.hypot(p.x - b[0], p.y - b[1]) > c.range) return; const q = d + r.next() * 110; if (q < bs) { bs = q; best = k; } });
         if (best >= 0) { const p = this.world.plants[best]; s.plant = best; s.goal = [p.x + r.range(-9, 9), p.y + r.range(-9, 9)]; s.act = 'walk'; s.why = 'hunger'; return; }
       }
       if (s.hunger > 0.3) { // it knows about the garden

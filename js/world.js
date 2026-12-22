@@ -343,16 +343,20 @@
 
     makePlants(rng) {
       this.plants = [];
-      const many = C.world.plants * clamp(this.area / 2100, 0.6, 1.1), patch = this.plan.patch;
-      for (let t = 0; this.plants.length < many && t < 80000; t++) {
+      const many = C.world.plants * clamp(this.area / 2100, 0.6, 1.1), patch = this.plan.patch, taken = {};
+      const near = (i, j) => { const out = []; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) out.push(...(taken[((j + b) << 9) | (i + a)] || [])); return out; };
+      for (let t = 0; this.plants.length < many && t < 120000; t++) {
         const x = rng.range(160, this.size - 160), y = rng.range(160, this.size - 160);
-        const rich = smooth(0.4, 0.68, this.fbm(x / patch + 90, y / patch + 40));
-        if (rng.next() > 0.05 + rich || this.edge(x, y) < 180) continue;
+        // Good ground, and on it clumps: things grow where others of their kind already do.
+        const rich = smooth(0.38, 0.56, this.fbm(x / patch + 90, y / patch + 40)) * smooth(0.5, 0.62, this.fbm(x / 210 + 17, y / 210 + 61, 2));
+        if (rng.next() > 0.012 + rich || this.edge(x, y) < 180) continue;
         if (this.forestAt(x, y) > 0.7) continue;
         const h = this.hullNear(x, y);
         if (h && h.d < h.r + 22) continue;
         if (this.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.12)) continue;
         if (this.rockNear(x, y, 12)) continue;
+        const c = near((x / 30) | 0, (y / 30) | 0); if (c.some((p) => Math.hypot(p.x - x, p.y - y) < 27)) continue; // never on top of each other
+        ((taken[(((y / 30) | 0) << 9) | (x / 30)] ||= [])).push({ x, y });
         this.plants.push({ x, y, kind: rng.int(8), size: rng.range(0.7, 1.3), start: rng.range(0.3, 1) });
       }
       this.plantCell = 200;

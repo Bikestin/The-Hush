@@ -78,7 +78,7 @@
       const w = this.world, r = new Rng(w.seed ^ 77), m = this.chunks, A = this.art.marks, top = w.size - 1;
       this.bits = Array.from({ length: m * m }, () => []);
       const put = (name, x, y, k) => this.bits[Math.min(m - 1, (y / CHUNK) | 0) * m + Math.min(m - 1, (x / CHUNK) | 0)].push({ s: r.pick(A[name]), x, y, k });
-      for (let i = 0; i < 5200; i++) {
+      for (let i = 0; i < L.marks; i++) {
         const x = r.range(0, top), y = r.range(0, top), f = this.at(this.W, x, y), q = r.next();
         if (this.at(this.E, x, y) < 40 || w.ponds.some((p) => Math.hypot(p.x - x, p.y - y) < p.r * 1.2) || w.rockNear(x, y, 12)) continue;
         if (f > 0.3 && q < 0.6) put('root', x, y, r.range(0.7, 1.3));
@@ -108,7 +108,7 @@
       g.setTransform(scale, 0, 0, scale, (-x0 + pad) * scale, (-y0 + pad) * scale); g.lineCap = g.lineJoin = 'round';
       g.drawImage(this.base, 0, 0, w.size, w.size); g.drawImage(this.wearMap, 0, 0, w.size, w.size);
       const m = this.chunks, c = (v) => clamp((v / CHUNK) | 0, 0, m - 1), c0 = c(x0 - 60), c1 = c(x0 + span + 60), r0 = c(y0 - 60), r1 = c(y0 + span + 60);
-      g.strokeStyle = 'rgba(12,10,18,.6)'; g.lineWidth = Math.max(2, 0.8 / scale);
+      g.strokeStyle = 'rgba(12,10,18,.36)'; g.lineWidth = Math.max(2, 0.8 / scale);
       for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) { const p = this.relief[j * m + i]; if (p) g.stroke(p); }
       if (scale > 0.3) for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) for (const b of this.bits[j * m + i]) g.drawImage(b.s.c, b.x - (b.s.w * b.k) / 2, b.y - (b.s.h * b.k) / 2, b.s.w * b.k, b.s.h * b.k);
       this.scars(g, near); this.beds(g, near, x0, y0, span);

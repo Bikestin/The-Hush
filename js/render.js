@@ -28,7 +28,16 @@
       this.fog = Array.from({ length: L.mist }, (_, i) => ({ x: (i * 1777) % 6200, y: (i * 2903) % 6200, s: 1.1 + (i % 4) * 0.45, v: 9 + (i % 3) * 5, k: i % 4 }));
     }
     resize(w, h, ratio) { this.w = w; this.h = h; this.ratio = ratio; this.view.width = Math.round(w * ratio); this.view.height = Math.round(h * ratio); }
-    make() { this.art = Object.assign(H.makeArt(this.sim.world.plan.tint), H.sceneArt(), H.wildArt(), H.lookArt()); H.wildPrints(this.art); this.land = new H.Land(this.sim, this.art); this.ribsAt = -1; this.treesMove(); }
+    make() { this.art = Object.assign(H.makeArt(this.sim.world.plan.tint), H.sceneArt(), H.wildArt(), H.lookArt()); this.settle(); H.wildPrints(this.art); this.land = new H.Land(this.sim, this.art); this.ribsAt = -1; this.treesMove(); }
+    // What only grows and lies there is washed over with the colour of the ground, once, as soon as it is drawn.
+    settle() {
+      const a = this.art, S = L.settle, ground = I.ground, wash = (s, k, tone = 1) => { if (!s || !s.c) return; const g = s.c.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = k; g.globalCompositeOperation = 'source-atop'; g.fillStyle = ground[tone]; g.fillRect(0, 0, s.c.width, s.c.height); g.restore(); };
+      for (const p of a.plants) for (const s of p) wash(s, S.plants, 2);
+      for (const i of [1, 3]) for (const p of a.sorts[i]) for (const s of p) wash(s, S.sorts, 2);
+      for (const p of a.sorts[2]) { wash(p[0], S.plants, 2); wash(p[1], S.flowers, 2); }
+      for (const p of a.blooms) for (const s of p) wash(s, S.blooms, 2);
+      for (const k of ['hatch', 'pebbles', 'grass', 'stone', 'crack']) for (const s of a.marks[k] || []) wash(s, S.marks, 2);
+    }
     remake() { this.make(); this.lost = false; this.remade++; if (this.paper) this.page(this.paper); }
     // Not every browser says so when it happens. The stone is solid in its middle; if it is not, it is gone.
     check() {
@@ -80,12 +89,15 @@
       this.moonsOnWater(seen); world();
 
       if (!far) {
-        const wind = Math.floor(t * 1.4);
+        // Still, unless there is wind, which comes across in waves, or somebody pushes past.
+        const gust = sim.sky.gust, blown = (p) => (gust > 0.15 && Math.sin(t * 1.1 - (p.x * Math.cos(sim.wind) + p.y * Math.sin(sim.wind)) * 0.012) > 1 - 1.3 * gust ? Math.floor(t * 2.6 + p.x) & 1 : 0);
+        const pass = []; for (const r of this.rigs.values()) if (r.v > 4 && seen(r.x, r.y, 60)) pass.push([r.x, r.y, r.kind === 'last' ? 95 : 30]); if (sim.wisp && sim.wisp.speed > 12) pass.push([sim.wisp.x, sim.wisp.y, 26]);
+        const pushed = (p) => { for (const q of pass) if (Math.abs(q[0] - p.x) < q[2] && Math.abs(q[1] - p.y) < q[2]) return Math.floor(t * 5 + p.x) & 1; return 0; };
         w.eachPlantNear(cam.x, cam.y, Math.hypot(this.w, this.h) / 2 / z + 40, (k, p) => {
           const v = sim.growth[k]; if (v < 0.06 || !seen(p.x, p.y, 30)) return;
-          const s = H.plantArt(art, sim, k, p.kind, (wind + (p.x | 0)) & 1), q = 56 * p.size * (0.28 + 0.62 * v); g.drawImage(s.c, p.x - q / 2, p.y - q / 2, q, q);
+          const s = H.plantArt(art, sim, k, p.kind, blown(p) || pushed(p)), q = 56 * p.size * (0.28 + 0.62 * v); g.drawImage(s.c, p.x - q / 2, p.y - q / 2, q, q);
         });
-        for (const b of sim.blooms) if (seen(b.x, b.y, 30)) { const v = smooth(0, 200, sim.now - b.born); if (v <= 0) continue; const q = 50 * b.size * (0.2 + 0.7 * v); g.drawImage(art.blooms[b.kind][(wind + (b.x | 0)) & 1].c, b.x - q / 2, b.y - q / 2, q, q); }
+        for (const b of sim.blooms) if (seen(b.x, b.y, 30)) { const v = smooth(0, 200, sim.now - b.born); if (v <= 0) continue; const q = 50 * b.size * (0.2 + 0.7 * v); g.drawImage(art.blooms[b.kind][blown(b) || pushed(b)].c, b.x - q / 2, b.y - q / 2, q, q); }
       }
       this.keepsakes(seen, spin); world();
       for (const p of sim.garden) if (seen(p.x, p.y, 60)) this.root(p, t);
@@ -98,7 +110,7 @@
       }
       if (z > 0.3) for (const p of this.prints) {
         const age = t - p.t; if (age < 0 || !seen(p.x, p.y, 20)) continue;
-        g.globalAlpha = Math.max(0, 1 - age / L.footprintLife) * 0.7; spin(art.prints[p.k], p.x, p.y, p.a, p.r);
+        g.globalAlpha = Math.max(0, 1 - age / L.footprintLife) * L.prints; spin(art.prints[p.k], p.x, p.y, p.a, p.r);
       }
       world(); g.strokeStyle = I.waterLine; g.lineWidth = 1.6;
       for (const p of this.rings) { const q = (t - p.t) / 4; if (q < 0 || q > 1) continue; g.lineWidth = p.soft ? 0.7 : 1.6; g.globalAlpha = p.soft ? 0.42 * (1 - q) * Math.min(1, q * 9) : 0.6 * (1 - q); g.beginPath(); g.arc(p.x, p.y, p.r * 4 * (1 + q * 5), 0, TAU); g.stroke(); }
@@ -125,7 +137,7 @@
         f.x = (f.x + Math.cos(a) * f.v * blow * dt + 6200) % 6200; f.y = (f.y + Math.sin(a) * f.v * blow * dt + 6200) % 6200;
         const k = z * 1.18, s = art.mist[f.k], q = s.w * f.s * k, u = s.h * f.s * k, x = (f.x - 500 - cam.x) * k + this.w / 2, y = (f.y - 500 - cam.y) * k + this.h / 2;
         if (x < -q || y < -u || x > this.w || y > this.h) continue;
-        g.globalAlpha = 0.34 + 0.6 * sim.sky.mist; g.drawImage(s.c, x, y, q, u);
+        g.globalAlpha = 0.2 + 0.7 * sim.sky.mist; g.drawImage(s.c, x, y, q, u);
       }
       if (sim.sky.mist > 0.02) { g.globalAlpha = 0.36 * sim.sky.mist; g.fillStyle = '#8d93a8'; g.fillRect(0, 0, this.w, this.h); }
       this.rain(dt, z); this.seasonTint(); this.hour(dt);
@@ -188,11 +200,11 @@
 
     glints(p) {
       const g = this.g, k = Math.sqrt(p.level); g.strokeStyle = I.waterLine; g.lineWidth = 2; g.beginPath();
-      for (let i = 0; i < 9; i++) {
-        const v = this.time * 0.05 + i * 0.37, a = i * 2.4 + Math.floor(v), d = p.r * k * (0.15 + 0.085 * i) * 0.8, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, l = Math.sin((v % 1) * Math.PI) * 16;
+      for (let i = 0; i < 6; i++) {
+        const v = this.time * 0.035 + i * 0.37, a = i * 2.4 + Math.floor(v), d = p.r * k * (0.15 + 0.085 * i) * 0.8, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, l = Math.sin((v % 1) * Math.PI) * 16;
         g.moveTo(x - l, y); g.quadraticCurveTo(x, y - 4, x + l, y);
       }
-      g.globalAlpha = 0.5; g.stroke(); g.globalAlpha = 1;
+      g.globalAlpha = 0.34; g.stroke(); g.globalAlpha = 1;
     }
 
     // hip, knee, foot
@@ -358,10 +370,10 @@
     }
 
     forest(seen) {
-      const g = this.g, t = this.time, cam = this.cam, W = this.w, Hh = this.h;
+      const g = this.g, t = this.time, cam = this.cam, W = this.w, Hh = this.h, sw = 0.9 + 3 * this.sim.sky.gust;
       for (const o of this.sim.world.trees) {
         if (!seen(o.x, o.y, 190)) continue;
-        const [a, b] = this.art.trees[o.kind], s = Math.sin(t * 0.5 + o.sway) * 3, c = Math.cos(t * 0.37 + o.sway * 2) * 3;
+        const [a, b] = this.art.trees[o.kind], s = Math.sin(t * 0.5 + o.sway) * sw, c = Math.cos(t * 0.37 + o.sway * 2) * sw;
         let p = cam.project(o.x + s * 0.4, o.y + c * 0.4, o.h * 0.55), q = o.r * 1.25 * p[2]; if (p[0] < -q || p[1] < -q || p[0] > W + q || p[1] > Hh + q) continue;
         const part = this.overWisp(p[0], p[1], q); g.globalAlpha = part; g.drawImage(a.c, p[0] - q, p[1] - q, q * 2, q * 2);
         p = cam.project(o.x + s, o.y + c, o.h); q = o.r * 1.1 * p[2]; g.globalAlpha = Math.min(part, this.overWisp(p[0], p[1], q)); g.drawImage(b.c, p[0] - q, p[1] - q, q * 2, q * 2);

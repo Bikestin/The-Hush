@@ -22,7 +22,7 @@ test('every water can be walked to, and there is room and food', () => {
     const name = `map ${w.seed} ${JSON.stringify(w.plan.name)}`;
     assert.ok(w.tries <= 60, name);
     assert.ok(w.area >= H.config.world.leastOpen, name);
-    assert.ok(w.plants.length > 1000, name);
+    assert.ok(w.plants.length > 600, name);
     // Flood from beside the first pond, and see that it arrives beside all the others.
     const n = w.navN, seen = new Uint8Array(n * n), c = H.config.world.navCell;
     const beside = (p) => { const out = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, d = p.r * 1.3 + 75, k = w.cellOf(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d); if (!(w.nav[k] & GRAZER)) out.push(k); } return out; };
