@@ -47,6 +47,14 @@ node --test tests/sim.test.js
 node tests/sound.js   # needs playwright: is everything audible on small speakers?
 ```
 
+## After changing a script or the stylesheet
+
+```bash
+node tests/tag.js
+```
+
+It renews the `?v=` tag on the links in `index.html`, so browsers load the new files at once instead of ones they kept.
+
 ## Not here yet
 
 Lanterns, and the forest that moves when nothing is looking. The forest is there, but it stands still.
