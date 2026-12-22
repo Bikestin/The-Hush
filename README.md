@@ -69,6 +69,10 @@ Every lake dries up, in about half an hour to an hour, and faster by day. Rain s
 
 Nothing is born in bad times. Grazers, brimmers and stalkers must be fed, healthy and unafraid (grazers also watered and not grieving), all at once and for a while. Then two of them circle each other, one carries, and later there is a small one. A fright ends it, and a mother who starves or is badly hurt loses it. The numbers are in `young` in `js/config.js`.
 
+## Two hands
+
+The world can be drawn in two ways: `ink` (the first, and what you get unless you choose) and `charcoal` (scratched, nearly colourless, thinner and darker). Press **switch art style** in the panel, or open `?art=charcoal` or `?art=ink`. The choice is remembered, and the same world goes on in the other hand.
+
 ## Files
 
 | File | What it does |
@@ -87,6 +91,7 @@ Nothing is born in bad times. Grazers, brimmers and stalkers must be fed, health
 | `js/ink.js`, `js/art.js` | The pen, and every drawing, made once at the start |
 | `js/land.js` | The ground, painted in pieces and reused |
 | `js/render.js` | Puts the drawings together, every frame. `scene.js`, `bestiary.js` and `looks.js` add land, small life, and markings, light and relics |
+| `js/charcoal.js`, `js/charcoal-art.js` | The second hand: its pen and paper, then its drawings. They do nothing unless chosen |
 | `js/sound.js` | Wind, voices, the pulse, made with Web Audio |
 | `js/testing.js` | The panel for speeding up time, while `time.controls` is on |
 | `js/main.js` | The loop, input, saving |

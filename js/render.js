@@ -225,6 +225,12 @@
       g.globalAlpha = L.shadowAlpha; g.fillStyle = I.shadow; g.fill(); g.globalAlpha = 1;
     }
 
+    // 0 open, 1 shut, 2 wide. The mimic has never been seen to blink.
+    moodOf(r) {
+      const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16;
+      return r.chew ? (Math.sin(this.time * 15) > 0 ? 2 : 0) : r.act === 'court' ? (Math.sin(this.time * 0.8 + r.id) > -0.2 ? 1 : 0) : r.act === 'gulp' ? 1 : blink || r.act === 'sleep' || r.act === 'clamp' || r.act === 'brood' || r.act === 'rise' || r.act === 'yawn' || r.act === 'stretch' ? 1 : (r.kind === 'stalker' ? HUNT : WIDE).has(r.act) ? 2 : 0;
+    }
+
     creature(r, far) {
       const g = this.g, cam = this.cam, S = r.spec, k = r.size, R = this.ratio, A = this.art[r.look || r.kind], pal = I[r.look || r.kind], f = Math.floor(this.time * L.boil + r.id * 1.7) % 3, last = r.kind === 'last', hunter = r.kind === 'stalker';
       const P = (x, y, h) => cam.project(x, y, h);
@@ -247,8 +253,7 @@
         g.strokeStyle = I.line; g.lineWidth = w + edge * 2; g.stroke(); if (!hunter) { g.strokeStyle = pal[0]; g.lineWidth = w; g.stroke(); }
       };
       const face = () => {
-        // The mimic has never been seen to blink.
-        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = r.chew ? (Math.sin(this.time * 15) > 0 ? 2 : 0) : r.act === 'court' ? (Math.sin(this.time * 0.8 + r.id) > -0.2 ? 1 : 0) : r.act === 'gulp' ? 1 : blink || r.act === 'sleep' || r.act === 'clamp' || r.act === 'brood' || r.act === 'rise' || r.act === 'yawn' || r.act === 'stretch' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
+        const mood = this.moodOf(r);
         if (r.act === 'upward') { put(this.art.upHead, head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * 1.25); return; }
         if (this.crowned(r)) put(this.art.crest, head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * 1.1);
         put(A.heads[mood][f], head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * (last ? 1 : 1.12));
