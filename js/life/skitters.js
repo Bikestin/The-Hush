@@ -61,12 +61,12 @@
         return;
       }
       if (t < s.until || s.act === 'walk' || s.act === 'dash') return;
-      if (s.act === 'nibble' && s.plant >= 0) { this.growth[s.plant] = Math.max(0.05, this.growth[s.plant] - c.biteDamage); s.hunger = Math.max(0, s.hunger - 0.3); s.plant = -1; }
+      if (s.act === 'nibble' && s.plant >= 0) { if (this.growth[s.plant] > 0) this.bitePlant(s.plant, c.biteDamage); s.hunger = Math.max(0, s.hunger - 0.3); s.plant = -1; }
       if (this.light < 0.06 || this.sky.rain > 0.45 || (s.age > s.life)) { s.why = 'rest'; s.act = 'walk'; s.goal = b; s.hide = true; return; }
       s.hide = false;
       if (s.hunger > 0.35) {
         let best = -1, bs = 1e9;
-        this.world.eachPlantNear(s.x, s.y, 210, (k, p, d) => { if (this.growth[k] < 0.3 || Math.hypot(p.x - b[0], p.y - b[1]) > c.range) return; const q = d + r.next() * 110; if (q < bs) { bs = q; best = k; } });
+        this.world.eachPlantNear(s.x, s.y, 210, (k, p, d) => { if (this.growth[k] < 0.3 || !this.edible(k) || this.sort[k] === 1 || Math.hypot(p.x - b[0], p.y - b[1]) > c.range) return; const q = d + r.next() * 110; if (q < bs) { bs = q; best = k; } });
         if (best >= 0) { const p = this.world.plants[best]; s.plant = best; s.goal = [p.x + r.range(-9, 9), p.y + r.range(-9, 9)]; s.act = 'walk'; s.why = 'hunger'; return; }
       }
       if (s.hunger > 0.3) { // it knows about the garden
@@ -85,6 +85,7 @@
     menace(s, k) {
       const f = c.fears, near = (o, d) => Math.abs(o.x - s.x) < d && Math.abs(o.y - s.y) < d && Math.hypot(o.x - s.x, o.y - s.y) < d;
       for (const o of this.stalkers) if (near(o, f.stalker * k * (o.v < 3 ? 0.55 : 1))) return o;
+      if (this.fire.length) { const q = this.fireNear(s.x, s.y, 190); if (q) return q; }
       if (near(this.last, f.last * k)) return this.last;
       for (const o of this.grazers) if (o.v > 6 && near(o, f.grazer * k)) return o;
       if (this.mimic.act !== 'fold' && near(this.mimic, f.mimic * k)) return this.mimic;

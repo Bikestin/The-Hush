@@ -116,6 +116,8 @@
       else if (e.type === 'pour' || e.type === 'ate') this.queue.push({ in: 0.5, shot: { kind: 'follow', id: e.id, hold: 22, zoom: 1.7 } });
       else if (e.type === 'court' || e.type === 'feast') this.queue.push({ in: 0.8, shot: { kind: 'follow', id: e.id, hold: 24, zoom: e.type === 'court' ? 1.7 : 2 } });
       else if (e.type === 'filled') this.queue.push({ in: 1, shot: { kind: 'empty', x: e.x, y: e.y, hold: 20, zoom: 0.85 } }); // empty no longer
+      else if (e.type === 'strike') this.queue.push({ in: 0.4, urgent: true, shot: { kind: 'empty', x: e.x, y: e.y, hold: 26, zoom: 0.8 } });
+      else if (e.type === 'stuck') this.queue.push({ in: 0.4, shot: { kind: 'follow', id: e.id, hold: 18, zoom: 1.6 } });
       else if (e.type === 'birth') this.queue.push({ in: 2, shot: { kind: 'follow', id: e.id } });
       // Whatever answers, the camera goes to the one that heard it.
       else if (e.type === 'call' || e.type === 'answer') this.queue.push({ in: 1, shot: { kind: 'follow', id: s.last.id, hold: 30 } });

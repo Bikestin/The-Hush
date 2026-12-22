@@ -11,7 +11,7 @@
       this.lake = -1;                                    // the one being filled
     },
     updateWater(dt) {
-      const W = this.water, w = this.world, rain = this.sky.rain, heat = (0.6 + 0.4 * this.light) * (1 - 0.85 * rain);
+      const W = this.water, w = this.world, rain = this.sky.rain, heat = (0.6 + 0.4 * this.light) * (1 - 0.85 * rain) * (this.season.wet + 1.7 * this.season.dry + 0.35 * this.season.cold);
       for (let i = 0; i < W.length; i++) {
         const p = w.ponds[i];
         // Bare ground swallows rain. Water keeps it.

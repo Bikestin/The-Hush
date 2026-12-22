@@ -19,11 +19,11 @@ test('nothing grows where no water was poured', () => {
   assert.equal(s.garden.length, 0);
 });
 
-test('every kind of weather comes, and rain never stays away long', () => {
-  const s = new H.Sim(11), seen = new Set(); let dry = 0;
-  run(s, 6000, () => { seen.add(s.sky.kind); dry = Math.max(dry, s.sky.dryFor); for (const k of ['rain', 'cloud', 'mist', 'gust', 'wet']) assert.ok(s.sky[k] >= 0 && s.sky[k] <= 1, k); });
+test('every kind of weather comes, and rain stays away long only in the dry season', () => {
+  const s = new H.Sim(11), seen = new Set(); let dry = 0, wet = 0;
+  run(s, 6000, () => { seen.add(s.sky.kind); dry = Math.max(dry, s.sky.dryFor); if (s.season.wet > 0.99) wet = Math.max(wet, s.sky.dryFor - 1300 * (1 - Math.min(1, (s.now % 4560) / 600))); for (const k of ['rain', 'cloud', 'mist', 'gust', 'wet']) assert.ok(s.sky[k] >= 0 && s.sky[k] <= 1, k); });
   assert.deepEqual([...seen].sort(), ['clear', 'gather', 'mist', 'rain', 'wind']);
-  assert.ok(dry < 900, `${dry}`);
+  assert.ok(dry < 1300, `${dry}`); assert.ok(wet < 700, `${wet}`);
 });
 
 test('weather dulls the senses', () => {

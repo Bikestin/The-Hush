@@ -27,6 +27,7 @@
     const wet = document.createElement('button'); wet.textContent = 'rain'; wet.className = 'fold';
     wet.addEventListener('click', () => { sim.callRain(); wet.blur(); });
     box.insertBefore(wet, fold); box.insertBefore(more, fold); more.className = 'fold';
+    const year = document.createElement('button'); year.textContent = 'next season'; year.className = 'fold'; year.addEventListener('click', () => { sim.nextSeason(); year.blur(); }); box.insertBefore(year, fold);
     addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && SPEEDS[e.key] !== undefined) set(SPEEDS[e.key]); });
     document.body.append(box); set(1);
 
@@ -35,7 +36,7 @@
     function update(dt) {
       t += dt; n++; if (t < 0.5) return;
       const day = sim.now / H.config.time.day + H.config.time.startPhase, clock = (day % 1) * 24;
-      info.textContent = `map ${sim.world.seed} · day ${Math.floor(day) + 1}, ${String(Math.floor(clock)).padStart(2, '0')}:${String(Math.floor((clock % 1) * 60)).padStart(2, '0')} · grazers ${sim.grazers.length} · stalkers ${sim.stalkers.length} · skitters ${sim.skitters.length} · brimmers ${sim.brimmers.length}\nsky: ${sim.sky.kind === 'gather' ? 'clouds' : sim.sky.kind === 'rain' && sim.sky.storm ? 'storm' : sim.sky.kind} · lakes full ${sim.water.filter((v) => v > 0.6).length}, empty ${sim.water.filter((v) => v < 0.08).length}${sim.lake >= 0 ? `, filling one: ${Math.round(sim.water[sim.lake] * 100)}%` : ''}\nherd: ${sim.herd.mode}, ${sim.love.grazer.pair ? 'courting' : sim.love.grazer.well > H.config.young.trust ? 'thriving' : sim.goodTimes('grazer') ? 'doing well' : 'not breeding'} · expecting ${[...sim.grazers, ...sim.brimmers, ...sim.stalkers].filter((o) => o.carrying).length} · pack: ${sim.stalkers.length ? sim.pack.mode : 'none'} · ${Math.round(n / t)} fps · really ${((sim.now - from) / t).toFixed(0)}×${pen.remade ? ` · redrawn ${pen.remade}` : ''}${errors ? ` · errors ${errors}: ${last}` : ''}`;
+      info.textContent = `map ${sim.world.seed} · day ${Math.floor(day) + 1}, ${String(Math.floor(clock)).padStart(2, '0')}:${String(Math.floor((clock % 1) * 60)).padStart(2, '0')} · grazers ${sim.grazers.length} · stalkers ${sim.stalkers.length} · skitters ${sim.skitters.length} · brimmers ${sim.brimmers.length}\n${sim.season.name} season${sim.fire.length ? ` · FIRE ${sim.fire.length}` : ''} · sky: ${sim.sky.kind === 'gather' ? 'clouds' : sim.sky.kind === 'rain' && sim.sky.storm ? 'storm' : sim.sky.kind} · lakes full ${sim.water.filter((v) => v > 0.6).length}, empty ${sim.water.filter((v) => v < 0.08).length}${sim.lake >= 0 ? `, filling one: ${Math.round(sim.water[sim.lake] * 100)}%` : ''}\nherd: ${sim.herd.mode}, ${sim.love.grazer.pair ? 'courting' : sim.love.grazer.well > H.config.young.trust ? 'thriving' : sim.goodTimes('grazer') ? 'doing well' : 'not breeding'} · expecting ${[...sim.grazers, ...sim.brimmers, ...sim.stalkers].filter((o) => o.carrying).length} · pack: ${sim.stalkers.length ? sim.pack.mode : 'none'} · ${Math.round(n / t)} fps · really ${((sim.now - from) / t).toFixed(0)}×${pen.remade ? ` · redrawn ${pen.remade}` : ''}${errors ? ` · errors ${errors}: ${last}` : ''}`;
       t = n = 0; from = sim.now;
     }
     return self;

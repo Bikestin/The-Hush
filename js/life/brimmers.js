@@ -112,9 +112,10 @@
         if (b.hunger >= 1) b.health -= dt / c.wastingTime; else b.health = Math.min(1, b.health + dt / 420);
         if (b.age > b.life || b.health <= 0) { this.endBrimmer(b); continue; }
         // The bowl fills whatever they are doing, unless it is shut or under trees.
-        if (this.sky.rain > 0 && b.act !== 'clamp' && b.act !== 'pour') b.load = Math.min(1, b.load + (this.sky.rain * dt / c.fillTime) * (b.act === 'catch' ? 1 : 0.4) * (1 - this.world.forestAt(b.x, b.y)));
+        if (this.sky.rain > 0 && b.act !== 'clamp' && b.act !== 'pour') b.load = Math.min(1, b.load + (this.sky.rain * (1 - 0.35 * this.season.cold) * dt / c.fillTime) * (b.act === 'catch' ? 1 : 0.4) * (1 - this.world.forestAt(b.x, b.y)));
         else if (b.v > 3) b.load = Math.max(0, b.load - dt / c.spillTime);
         if (this.frozen()) { this.halt(b, dt * 2); b.act = this.pulseAge < C.pulse.look ? 'look' : 'still'; if (b.act === 'look') { const p = this.world.deadCentre; this.face(b, p.x, p.y, dt, 0.7); } continue; }
+        if (this.dodgeFire(b, dt, c.speed * 1.7)) continue;
         if ((this.step_ + i) % 5 === 0) this.brimmerDanger(b, t);
         if (t < b.shut) { this.halt(b, dt * 3); b.act = 'clamp'; b.why = 'fear'; continue; }
         if ((this.step_ + i) % 10 === 0) this.brimmerThink(b);
@@ -182,7 +183,7 @@
         // They have moved on to another lake since, or cannot get through: choose again. Never waste it on dry ground.
         if (!(bed && bed.grave) && (Math.hypot(b.goal[0] - D.x, b.goal[1] - D.y) > D.r * 1.3 + 40 || (late && !this.inReach(D, b)))) { b.bed = 0; if (out) return; this.pourSpot(b); }
         const stuck = t - b.spotAt > 45 && this.inReach(D, b); // the water came up in between
-        if (stuck || Math.hypot(b.goal[0] - b.x, b.goal[1] - b.y) < 46 || go(b.goal[0], b.goal[1], 40)) { b.act = 'pour'; this.tell('pour', b); }
+        if (stuck || Math.hypot(b.goal[0] - b.x, b.goal[1] - b.y) < 46 || (go(b.goal[0], b.goal[1], 40) && ((bed && bed.grave) || this.inReach(D, b)))) { b.act = 'pour'; this.tell('pour', b); }
       } else if (b.plan === 'eat') {
         const p = this.garden.find((q) => q.id === b.bed);
         if (!p || p.grow < 1) { b.plan = 'tend'; b.goal = null; b.until = 0; return; }

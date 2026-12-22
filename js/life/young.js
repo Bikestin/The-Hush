@@ -18,6 +18,7 @@
       if (mean(L, (o) => o.hunger) > c.fed[kind] || mean(L, (o) => o.health) < 0.93) return false;
       if (kind === 'stalker') return this.pack.mode === 'rest' && L.every((s) => s.fear < 0.1);
       if (this.sky.storm && this.sky.rain > 0.3) return false;
+      if (this.season.cold > 0.5 && kind !== 'stalker') return false; // nobody would live
       if (kind === 'brimmer') return L.every((b) => t > b.shut + 40);
       const h = this.herd;
       return mean(L, (g) => g.thirst) < c.watered && mean(L, (g) => g.fear) < 0.1 && !h.threat && !this.mourn && h.mode !== 'flee' && h.mode !== 'wary' && h.mode !== 'dry' && h.mode !== 'mourn';

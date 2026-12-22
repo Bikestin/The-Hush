@@ -26,7 +26,8 @@
 
       if (this.frozen()) return;
       if (this.watchForDanger(dt)) return;
-      if (this.grieveTogether(cx, cy)) return;
+      if (thirst > 0.78 && h.mode !== 'water' && h.mode !== 'drink' && h.mode !== 'dry') { if (this.mourn && this.mourn.begun) this.mourn = null; h.goal = null; this.seekWater(); } // thirst will not wait, even for the dead
+      if ((h.mode !== 'water' || thirst < 0.6) && this.grieveTogether(cx, cy)) return;
 
       const gd = h.guide, trailing = Math.hypot(gd.x - cx, gd.y - cy);
       const walkTo = (goal, stop) => (trailing > 230 ? (this.halt(gd, dt), false) : this.go(gd, goal[0], goal[1], c.speed * 0.92, dt, stop));
@@ -40,13 +41,13 @@
       // And they have noticed what follows a line of full bowls.
       if (this.step_ % 20 === 0 && this.lake >= 0 && w.ponds[this.lake].level > 0.2 && this.brimmers.some((b) => Math.hypot(b.x - cx, b.y - cy) < 620)) h.memory[this.lake] = Math.max(h.memory[this.lake], w.ponds[this.lake].level);
 
-      const night = this.light < C.time.nightLight;
-      if (night && h.mode !== 'sleep' && thirst < 0.72 && h.mode !== 'drink') {
+      const night = this.light < C.time.nightLight; let hunger = 0; for (const o of g) hunger += o.hunger / n;
+      if (night && h.mode !== 'sleep' && thirst < 0.72 && h.mode !== 'drink' && (hunger < c.famished || h.mode === 'sleep')) {
         // Not in the open beside a bad memory, if they can help it.
         if (this.dreadAt(cx, cy) > 0.5 && h.mode !== 'roam') return this.seekFood();
         if (h.mode !== 'roam' || this.dreadAt(cx, cy) < 0.3) { h.mode = 'sleep'; gd.x = cx; gd.y = cy; this.remember(cx, cy); return; }
       } else if (h.mode === 'sleep') {
-        if (!night && tired < 0.3) { h.mode = 'graze'; h.until = 0; h.goal = null; }
+        if ((!night && tired < 0.3) || (hunger > c.famished + 0.12 && tired < 0.5)) { h.mode = 'graze'; h.until = 0; h.goal = null; }
         // One stays awake. They take turns, the most rested first.
         if (!h.sentryUntil || t > h.sentryUntil || !this.byId(h.sentry)) {
           let best = null;
@@ -63,7 +64,7 @@
         // The farther the water, the sooner they set out.
         let far = 1e9; w.ponds.forEach((p, i) => { if (h.memory[i] > 0.2) far = Math.min(far, Math.hypot(p.x - cx, p.y - cy) - p.r); });
         if (thirst > clamp(0.62 - (far * 2.2) / (c.speed * c.thirstTime), 0.24, 0.52)) return this.seekWater();
-        if (this.foodNear(cx, cy, 330) < n * 1.4 + 5) return this.seekFood();
+        if (this.foodNear(cx, cy, 330) < n * 1.1 + 4) return this.seekFood();
         let best = null, bs = -1e9;
         for (let i = 0; i < 6; i++) {
           const a = r.next() * TAU, d = r.range(60, 230), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
@@ -110,6 +111,7 @@
       if (this.world.forestAt(s.x, s.y) > 0.35) range *= 0.65;
       range *= 1 + 0.35 * Math.cos(angDiff(Math.atan2(g.y - s.y, g.x - s.x), this.wind)); // on the air
       range *= 1 + g.fear * 0.3;
+      range *= 1 + 0.5 * (this.world.high(g.x, g.y) - this.world.high(s.x, s.y)); // from above, one sees further
       return d < range * this.sightNow && !this.world.hidden(g.x, g.y, s.x, s.y); // stone hides them entirely
     },
     // Run, stare, or carry on. Returns true while danger decides for them.
@@ -126,6 +128,11 @@
         if (t - (s.seen ?? -99) > 7) continue;
         const d = Math.hypot(s.x - h.cx, s.y - h.cy);
         if (d < nd) { nd = d; near = s; }
+      }
+      const blaze = this.fire.length ? this.fireNear(h.cx, h.cy, 560) : null;
+      if (blaze) { // smoke
+        h.threat = { x: blaze.x, y: blaze.y, t, id: 0, fire: true };
+        if (h.mode !== 'flee') { this.tell('flee', { x: h.cx, y: h.cy }); h.fleeAt = 0; h.mode = 'flee'; h.guide.x = h.cx; h.guide.y = h.cy; h.guide.path = null; }
       }
       const feeding = near && this.pack.mode === 'feed';
       if (near && nd < (feeding ? 420 : 760)) {
@@ -160,6 +167,7 @@
         let s = w.clear(h.cx, h.cy, x, y, MASK.grazer) ? 0 : -420;
         for (const o of this.stalkers) if (this.now - (o.seen ?? -99) < 20) s += Math.min(900, Math.hypot(o.x - x, o.y - y)) + Math.cos(angDiff(Math.atan2(h.cy - o.y, h.cx - o.x), a)) * 260;
         const dl = Math.hypot(L.x - x, L.y - y); if (dl < 1300) s += (1300 - dl) * 0.55;
+        if (this.fire.length) { const f = this.fireNear(x, y, 900); if (f) s -= (900 - Math.hypot(f.x - x, f.y - y)) * 1.6; }
         s -= w.forestAt(x, y) * 400 + this.dreadAt(x, y) * 120;
         if (s > bs) { bs = s; best = [x, y]; }
       }
@@ -204,7 +212,7 @@
       const h = this.herd, w = this.world;
       let best = 0, bs = 1e9;
       w.ponds.forEach((p, i) => {
-        const s = Math.hypot(p.x - h.cx, p.y - h.cy) + (h.memory[i] < 0.12 ? 9000 : (1 - h.memory[i]) * 900) + this.dreadAt(p.x, p.y) * 900 + this.rng.range(0, 260);
+        const s = Math.hypot(p.x - h.cx, p.y - h.cy) + (h.memory[i] < 0.12 ? 9000 : (1 - h.memory[i]) * 900) + this.dreadAt(p.x, p.y) * 900 + this.rng.range(0, 260) - (h.pond === i && h.memory[i] > 0.2 ? 500 : 0);
         if (s < bs) { bs = s; best = i; }
       });
       h.mode = 'water'; h.pond = best;
@@ -212,14 +220,15 @@
     seekFood() {
       const h = this.herd, w = this.world, r = this.rng;
       let best = null, bs = -1e9;
-      for (let i = 0; i < 26; i++) {
+      for (let i = 0; i < 34; i++) {
         const x = r.range(420, w.size - 420), y = r.range(420, w.size - 420), d = Math.hypot(x - h.cx, y - h.cy);
         if (w.nav[w.cellOf(x, y)] & MASK.grazer) continue;
-        const s = this.foodNear(x, y, 330) - d / 48 - w.forestAt(x, y) * 14 - this.dreadAt(x, y) * 22;
+        const s = Math.min(45, this.foodNear(x, y, 330)) - d / 48 + (4 + 10 * this.season.dry) * smooth(1300, 300, this.waterFrom(x, y)) + this.season.cold * w.forestAt(x, y) * 26 - w.forestAt(x, y) * 14 - this.dreadAt(x, y) * 22;
         if (d > 260 && s > bs) { bs = s; best = [x, y]; }
       }
       if (best) { h.mode = 'roam'; h.goal = best; } else h.mode = 'graze';
     },
+    waterFrom(x, y) { let d = 1e9; this.world.ponds.forEach((p, i) => { if (this.herd.memory[i] > 0.3) d = Math.min(d, Math.hypot(p.x - x, p.y - y) - p.r); }); return d; },
     remember(x, y) { this.leftPlaces.push([x, y]); if (this.leftPlaces.length > 8) this.leftPlaces.shift(); },
 
     strangersArrive() {
@@ -261,10 +270,17 @@
       }
       if (t > g.slotAt) { g.slotAt = t + r.range(30, 80); g.slot = this.newSlot(); }
 
+      if (this.dodgeFire(g, dt, c.flee)) return;
+      if (g.stuck > t) { // the more it pulls, the worse it gets
+        g.act = 'stuck'; g.why = 'fear'; g.v = 0; g.rest = Math.max(0, g.rest - dt / 60); return;
+      }
+      if (g.mud > 0.55 && g.v > 6 && this.step_ % 10 === 0 && r.next() < C.streams.stuckPerSecond * g.mud * (1.6 - g.health) * (g.size < 0.7 ? 1.8 : 1)) { g.stuck = t + r.pair(C.streams.stuckTime); this.tell('stuck', g); return; }
+      if (g.burr && t > g.burr.at) { this.sow(g.x, g.y, 130, g.burr.sort); this.feedSoil(g.x, g.y, C.soil.dung); g.burr = null; }
+
       const grown = g.age > c.grownAt, calf = !grown && g.age < c.grownAt * 0.8, mum = calf && g.mother ? this.byId(g.mother) : null;
       // The very old fall behind, and so do the drained and the hurt.
       const weary = 1 - smooth(30, 260, g.life - g.age), able = lerp(1, 0.66, weary) * (0.78 + 0.22 * g.size) * (0.72 + 0.28 * g.health);
-      const sp = c.speed * able * (1 + g.fear * 0.35);
+      const sp = c.speed * able * (1 + g.fear * 0.35) * (g.sick > t ? 0.75 : 1);
 
       if (h.mode === 'flee' || h.mode === 'wary') {
         // Someone is caught. Some of them turn back.
@@ -293,13 +309,17 @@
         return;
       }
 
+      if (g.hunger > c.famished && h.mode === 'mourn' && this.feed(g, sp, dt)) return;
       if (this.mourn && h.mode === 'mourn') return this.grieve(g, index, dt);
       const Li = this.linger;
       if (Li && g.id === Li.id && t < Li.until) { this.halt(g, dt); g.act = 'mourn'; g.why = 'grief'; this.face(g, Li.x, Li.y, dt); return; }
 
-      const pull = lerp(1, 0.6, g.fear);
+      const pull = lerp(1, 0.6, Math.max(g.fear, this.season.cold * 0.8)); // in the cold they stand close
       const gx = mum ? mum.x + g.slot[0] * 0.3 : h.guide.x + g.slot[0] * pull, gy = mum ? mum.y + g.slot[1] * 0.3 : h.guide.y + g.slot[1] * pull;
       const away = Math.hypot(gx - g.x, gy - g.y);
+
+      // Hunger is each one's own. The guide waits for whoever lags behind.
+      if (h.mode !== 'graze' && g.hunger > (h.mode === 'sleep' ? c.famished : c.peckish) && away < (g.hunger > c.famished ? 640 : 330) && !(h.mode === 'drink' && g.thirst > 0.3) && this.feed(g, sp, dt)) return;
 
       if (h.mode === 'sleep' && away < 300) {
         if (g.id === h.sentry) { // eyes open, turning slowly
@@ -334,18 +354,7 @@
       if (this.court(g, dt)) { g.plant = -1; return; }
 
       // Eating is a private matter, as long as the others are near.
-      if (g.act === 'eat') {
-        const k = g.plant;
-        g.why = 'hunger'; this.halt(g, dt);
-        if (t > g.until) {
-          if (this.growth[k] > C.plants.food * 0.6) {
-            this.growth[k] = Math.max(0.04, this.growth[k] - c.biteDamage);
-            g.hunger = Math.max(0, g.hunger - c.biteFood);
-          }
-          g.act = 'stand'; g.until = t + r.range(0.5, 3.5); g.plant = -1;
-        }
-        return;
-      }
+      if (g.act === 'eat') { this.feed(g, sp, dt); return; }
       // Between bites, look up. More often where it has gone badly before.
       if (g.act === 'watch' && t < g.watchUntil) { this.halt(g, dt); g.why = 'fear'; return; }
       if (h.mode === 'graze' && grown && t > (g.watchAt ?? 0)) {
@@ -353,19 +362,7 @@
         g.watchUntil = t + r.range(2.5, 5.5); g.act = 'watch';
         return;
       }
-      if (h.mode === 'graze' && away < 300 && g.hunger > 0.18) {
-        if (g.plant < 0 && t > g.until) this.choosePlant(g);
-        if (g.plant >= 0) {
-          g.why = 'hunger';
-          const p = w.plants[g.plant], a = Math.atan2(p.y - g.y, p.x - g.x), reach = 40 * g.size;
-          if (this.growth[g.plant] <= C.plants.food * 0.6) g.plant = -1;
-          else if (this.go(g, p.x - Math.cos(a) * reach, p.y - Math.sin(a) * reach, sp * 0.75, dt, 9)) {
-            this.face(g, p.x, p.y, dt);
-            if (Math.abs(angDiff(a, g.a)) < 0.35) { g.act = 'eat'; g.until = t + c.biteTime * r.range(0.8, 1.4); }
-          } else g.act = 'walk';
-          return;
-        }
-      }
+      if (h.mode === 'graze' && away < (g.hunger > c.famished ? 700 : 300) && g.hunger > 0.18 && this.feed(g, sp, dt)) return;
       g.plant = -1;
       // Otherwise keep company.
       g.why = mum ? 'young' : h.mode === 'water' ? 'thirst' : h.mode === 'roam' ? 'hunger' : 'company';
@@ -386,11 +383,39 @@
       return null;
     },
 
+    // Find one, go to it, bite. True while busy with any of that.
+    feed(g, sp, dt) {
+      const t = this.now, r = this.rng, w = this.world;
+      if (g.act === 'eat') {
+        g.why = 'hunger'; this.halt(g, dt);
+        if (t <= g.until) return true;
+        const k = g.plant;
+        if (k >= 0 && this.edible(k)) {
+          const sort = this.bitePlant(k, c.biteDamage), S = H.sorts;
+          g.hunger = Math.max(0, g.hunger - c.biteFood * (sort === S.RICH ? 1.7 : 1));
+          if (sort === S.BITTER) { g.sick = t + C.plants.sickTime; g.health -= C.plants.poison; g.bitter = true; this.tell('sick', g); } // not again
+          else if (!g.burr && r.next() < 0.5) g.burr = { sort, at: t + r.range(60, 260) }; // it goes where they go
+        }
+        g.act = 'stand'; g.until = t + r.range(0.3, 2.4); g.plant = -1; return true;
+      }
+      if (g.plant < 0 && t > g.until) this.choosePlant(g);
+      if (g.plant < 0) return false;
+      g.why = 'hunger';
+      const p = w.plants[g.plant], a = Math.atan2(p.y - g.y, p.x - g.x), reach = 40 * g.size;
+      if (!this.edible(g.plant)) g.plant = -1;
+      else if (this.go(g, p.x - Math.cos(a) * reach, p.y - Math.sin(a) * reach, sp * 0.8, dt, 9)) {
+        this.face(g, p.x, p.y, dt);
+        if (Math.abs(angDiff(a, g.a)) < 0.35) { g.act = 'eat'; g.until = t + c.biteTime * r.range(0.8, 1.4); }
+      } else g.act = 'walk';
+      return true;
+    },
     choosePlant(g) {
       let best = -1, bs = 1e9;
       const w = this.world;
-      w.eachPlantNear(g.x, g.y, 190, (k, p, d) => {
-        if (this.growth[k] < C.plants.food) return;
+      w.eachPlantNear(g.x, g.y, g.hunger > c.famished ? 330 : 190, (k, p, d) => {
+        if (this.growth[k] < C.plants.food * (g.hunger > c.famished ? 0.62 : 1) || !this.edible(k)) return;
+        // Once ill, never again, and the young watch what the others leave alone. Unless there is nothing else.
+        if (this.sort[k] === H.sorts.BITTER && g.bitter && g.hunger < 0.93) return;
         for (const o of this.grazers) if (o !== g && o.plant === k) return;
         const s = d + Math.hypot(p.x - this.herd.guide.x, p.y - this.herd.guide.y) * 0.35 + this.rng.next() * 40;
         if (s < bs) { bs = s; best = k; }

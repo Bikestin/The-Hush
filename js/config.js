@@ -42,8 +42,10 @@
     thirstTime: 540,
     wastingTime: 260,     // survival once starving or parched
     biteTime: 4.5,
-    biteFood: 0.13,
-    biteDamage: 0.55,
+    biteFood: 0.15,
+    peckish: 0.34,        // hungrier than this, one eats on the way, whatever the others are doing
+    famished: 0.62,       // and hungrier than this, even beside the dead
+    biteDamage: 0.42,
     drinkTime: 16,        // parched to full
     sight: 300,
     mournTime: [52, 78],
@@ -228,7 +230,13 @@
   pulse: { first: 128, every: [170, 330], look: 7.5 },
   hush: { first: 285, every: [240, 480], length: [7, 10], thenPulse: 0.4 },
 
-  plants: { regrow: 560, food: 0.45, bloomPerBody: 7 },
+  // regrow: seconds from a stump to full on ordinary soil in an ordinary season. Eaten land stays eaten for a while.
+  plants: { regrow: 1500, food: 0.45, dies: 0.4, seedsPerSecond: 5, bloomPerBody: 7, poison: 0.16, sickTime: 55 },
+  soil: { cell: 130, perBite: 0.05, heals: 0.03, dung: 0.05 },
+  fire: { most: 90, burns: [13, 24], spread: 0.045, harm: 0.09, scar: 1500, strikeChance: 0.6 },
+  // A year, in seconds, and which parts of it are dry and which are cold
+  season: { year: 4560, start: 0.04, fade: 0.04, dry: [0.36, 0.67], cold: [0.67, 0.98] },
+  streams: { width: 26, longest: 2100, stuckPerSecond: 0.012, stuckTime: [9, 24] },
   bodies: { sinkTime: 420 },
   wear: { perSecond: 0.022, fade: 1 / 5400 },
 
@@ -246,7 +254,7 @@
     zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], skitter: [2.0, 2.9], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
     weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, brimmer: 17, herd: 12, land: 6, empty: 8, dead: 6 },
     minHoldBeforeDistraction: 7,
-    notice: { death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.4, ate: 0.3, filled: 0.9, court: 0.8, feast: 0.7 },
+    notice: { strike: 1, stuck: 0.6, death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.4, ate: 0.3, filled: 0.9, court: 0.8, feast: 0.7 },
     driftSize: 9,
     driftSpeed: 0.13,
     panFriction: 2.6,

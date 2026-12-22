@@ -30,6 +30,7 @@
       this.makeTrees(rng);
       this.makePlants(rng);
       this.setLevels(this.ponds.map((p) => clamp(p.base + p.amp * Math.sin(p.phase), 0, 1)));
+      this.makeStreams();
     }
 
     // Slow things are worked out once, on a grid, and read back smoothly.
@@ -204,6 +205,37 @@
       this.deadPond = this.ponds[this.ponds.length - 1];
       this.deadPond.base = this.deadPond.amp = 0;
       return true;
+    }
+
+    // ---- high and low ------------------------------------------------------
+    // The same heights the contour lines are drawn from: 0 in the hollows, 1 on top.
+    relief(x, y) {
+      const { relief, grain: [k0, k1] } = this.plan, ca = Math.cos(k1), sa = Math.sin(k1);
+      return clamp((this.fbm((x * ca + y * sa) / relief + 30, (y * ca - x * sa) / (relief * k0), 3) - 0.22) * 9.2 - 0.3, 0, 4.99);
+    }
+    high(x, y) { return this.read((this.highField ||= this.field((a, b) => this.relief(a, b) / 5)), x, y); }
+
+    // Beds that join the lakes. Dry most of the year.
+    makeStreams() {
+      this.streams = []; const P = this.ponds, r = new Rng(this.seed ^ 0x77a1), joined = new Set([0]), links = [];
+      while (joined.size < P.length) { // each lake to its nearest neighbour among those already joined
+        let best = null, bd = 1e9; for (const i of joined) P.forEach((q, j) => { if (joined.has(j)) return; const d = Math.hypot(q.x - P[i].x, q.y - P[i].y); if (d < bd) { bd = d; best = [i, j]; } });
+        joined.add(best[1]); if (bd < C.streams.longest) links.push(best);
+      }
+      for (const [a, b] of links) {
+        let q = this.findPath(P[a].x, P[a].y, P[b].x, P[b].y, HULL | EDGE); if (!q || q.length < 3) continue;
+        q = [[P[a].x, P[a].y], ...q.filter((_, i) => i % 3 === 1), [P[b].x, P[b].y]];
+        q = q.map(([x, y], i) => (i && i < q.length - 1 ? [x + r.range(-34, 34), y + r.range(-34, 34)] : [x, y]));
+        for (let k = 0; k < 3; k++) q = q.flatMap((p, i) => { const n = q[i + 1]; return !n ? [p] : [...(i ? [] : [p]), [p[0] * 0.75 + n[0] * 0.25, p[1] * 0.75 + n[1] * 0.25], [p[0] * 0.25 + n[0] * 0.75, p[1] * 0.25 + n[1] * 0.75]]; });
+        this.streams.push({ a, b, pts: q, box: [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))] });
+      }
+      const all = this.streams.flatMap((s) => s.pts.filter((_, i) => i % 2 === 0)); this.bedField = this.field((x, y) => { let d = 9e4; for (const p of all) { const e = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (e < d) d = e; } return Math.sqrt(d); });
+    }
+    // How far to the nearest bed
+    bed(x, y) { return this.read(this.bedField, x, y); }
+    cellPlants(k) {
+      if (!this.byCell) { this.byCell = Array.from({ length: this.navN ** 2 }, () => []); this.plants.forEach((p, i) => this.byCell[this.cellOf(p.x, p.y)].push(i)); }
+      return this.byCell[k];
     }
 
     // ---- stone ----------------------------------------------------------

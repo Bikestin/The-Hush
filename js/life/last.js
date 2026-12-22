@@ -13,6 +13,7 @@
       L.lonely = clamp(L.lonely + (dt / c.lonelyTime) * (near ? 0.35 : 1), 0, 1); // the herd is not its kind, but it is something
       if (p >= 0 && p < C.pulse.look + 4) { L.act = 'look'; this.halt(L, dt); this.face(L, w.deadCentre.x, w.deadCentre.y, dt, 1.5); return; }
       if (this.hushed) { this.halt(L, dt); L.act = 'still'; return; }
+      if (this.dodgeFire(L, dt, c.speed * 2)) { L.goal = null; return; }
 
       if (L.state === 'raise' || L.state === 'listen') {
         this.halt(L, dt);
@@ -57,7 +58,7 @@
         if (!L.pause) L.pause = t + r.range(8, 26);
         L.act = L.why === 'thirst' ? 'drink' : L.why === 'hunger' ? 'graze' : 'listen';
         if (L.why === 'hunger') { // it takes a little from everything in reach
-          if (this.step_ % 10 === 0) w.eachPlantNear(L.x, L.y, c.reach, (k) => { if (this.growth[k] > 0.3) { this.growth[k] -= 0.02; L.hunger = Math.max(0, L.hunger - 0.0016); } });
+          if (this.step_ % 10 === 0) w.eachPlantNear(L.x, L.y, c.reach, (k) => { if (this.growth[k] > 0.3) { this.growth[k] -= 0.012; L.hunger = Math.max(0, L.hunger - 0.0016); } });
         } else if (L.why === 'thirst' && w.waterNear(L.x, L.y, 260)) { L.thirst = Math.max(0, L.thirst - dt / 24); this.drain(w.ponds.indexOf(w.waterNear(L.x, L.y, 260).p), dt / 1200); }
         if (t > L.pause) { L.pause = 0; L.goal = null; }
       }

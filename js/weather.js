@@ -20,8 +20,9 @@
       to('gust', S.kind === 'wind' ? 1 : S.storm && rain ? 0.8 : 0, 14);
       S.dryFor = S.rain > 0.1 ? 0 : S.dryFor + dt;
       S.wet = clamp(S.wet + (S.rain * dt) / c.soak - dt / c.dry, 0, 1);
-      if (rain && S.storm && S.rain > 0.6 && t > S.flashAt && !this.hushed) { // far away, always far away
+      if (((rain && S.storm && S.rain > 0.6) || (S.kind === 'wind' && S.storm)) && t > S.flashAt && !this.hushed) { // far away, nearly always
         S.flash = t; S.flashAt = t + r.pair(c.flashEvery);
+        if (S.wet < 0.25 && S.rain < 0.1 && !this.fire.length && r.next() < C.fire.strikeChance) this.strike();
         this.tell('thunder', { x: this.world.size / 2, y: this.world.size / 2 });
       }
     },
@@ -29,7 +30,8 @@
       const S = this.sky, r = this.rng, t = this.now;
       if (S.kind === 'gather') return this.startRain();
       let next = 'clear';
-      if (S.kind === 'clear') { const k = r.next(); next = S.dryFor > c.longestDry || k < c.chance.rain ? 'gather' : k < c.chance.rain + c.chance.mist ? 'mist' : 'wind'; }
+      if (S.kind === 'clear') { const k = r.next(); const Y = this.season, wet = c.chance.rain * (1.15 * Y.wet + 0.22 * Y.dry + 0.8 * Y.cold); next = S.dryFor > c.longestDry * (1 + 1.6 * Y.dry) || k < wet ? 'gather' : k < wet + c.chance.mist * (1 - Y.dry * 0.8) ? 'mist' : 'wind'; }
+      if (next !== 'gather') { S.storm = next === 'wind' && this.season.dry > 0.5 && S.wet < 0.25 && r.next() < 0.55; S.flashAt = t + 15; } // thunder without rain
       S.kind = next; S.until = t + (next === 'gather' ? c.gather : r.pair(c[next]));
     },
     // For testing: clouds now.

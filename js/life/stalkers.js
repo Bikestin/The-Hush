@@ -19,7 +19,7 @@
       let best = null, bs = -1e9;
       for (let i = 0; i < 300; i++) {
         const x = r.range(400, w.size - 400), y = r.range(400, w.size - 400), f = w.forestAt(x, y);
-        if (w.nav[w.cellOf(x, y)] & MASK.stalker) continue;
+        if (w.nav[w.cellOf(x, y)] & MASK.stalker || w.rockNear(x, y, 95)) continue;
         const s = -Math.abs(f - 0.55) * 5 - (from ? Math.abs(Math.hypot(x - from.x, y - from.y) - 1700) / 900 : 0) + r.next();
         if (s > bs) { bs = s; best = { x, y }; }
       }
@@ -142,7 +142,7 @@
         if (d > c.smell * 1.2) continue;
         for (const o of this.grazers) if (o !== g) { const q = dist(o, g); if (q < 130) friends += o.size; }
         alone = 1 / (1 + friends * 0.45);
-        const weak = (1 - g.size) * 1.1 + (1 - g.health) * 1.5 + (1 - smooth(30, 260, g.life - g.age)) * 0.9;
+        const weak = (g.stuck > this.now ? 1.4 : 0) + (1 - g.size) * 1.1 + (1 - g.health) * 1.5 + (1 - smooth(30, 260, g.life - g.age)) * 0.9;
         let s = weak + alone * 1.3 - d / 620 - smooth(520, 200, dist(g, this.last)) * 3;
         if (g.id === P.prey) s = s * stick + 0.25;
         if (s > bs) { bs = s; best = g; }
@@ -179,6 +179,7 @@
       }
       const place = (x, y, sp, stop) => this.go(s, x, y, sp * (0.7 + 0.3 * s.size), dt, stop);
 
+      if (this.dodgeFire(s, dt, c.sprint * 0.8)) return;
       // There is one thing here that they fear.
       const dl = dist(s, L);
       if (dl < c.fearsLast * 0.75 || s.fear > 0.15) {

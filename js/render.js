@@ -14,7 +14,7 @@
     return out;
   };
 
-  const WIDE = new Set(['look', 'still', 'flee', 'charge', 'watch', 'raise', 'call', 'catch']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'feast']);
+  const WIDE = new Set(['stuck', 'look', 'still', 'flee', 'charge', 'watch', 'raise', 'call', 'catch']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'feast']);
 
   class Renderer {
     constructor(view, sim, cam) {
@@ -28,7 +28,7 @@
       this.fog = Array.from({ length: L.mist }, (_, i) => ({ x: (i * 1777) % 6200, y: (i * 2903) % 6200, s: 1.1 + (i % 4) * 0.45, v: 9 + (i % 3) * 5, k: i % 4 }));
     }
     resize(w, h, ratio) { this.w = w; this.h = h; this.ratio = ratio; this.view.width = Math.round(w * ratio); this.view.height = Math.round(h * ratio); }
-    make() { this.art = H.makeArt(this.sim.world.plan.tint); this.land = new H.Land(this.sim, this.art); }
+    make() { this.art = Object.assign(H.makeArt(this.sim.world.plan.tint), H.sceneArt()); this.land = new H.Land(this.sim, this.art); }
     remake() { this.make(); this.lost = false; this.remade++; if (this.paper) this.page(this.paper); }
     // Not every browser says so when it happens. The stone is solid in its middle; if it is not, it is gone.
     check() {
@@ -74,13 +74,14 @@
 
       this.land.draw(g, cam, this.w, this.h, R, dt, this.pace);
       world();
+      this.groundLayer(seen, [x0, y0, x1, y1]);
       for (const p of w.ponds) if (p.level >= 0.04 && seen(p.x, p.y, p.r * 1.4)) this.glints(p);
 
       if (!far) {
         const wind = Math.floor(t * 1.4);
         w.eachPlantNear(cam.x, cam.y, Math.hypot(this.w, this.h) / 2 / z + 40, (k, p) => {
           const v = sim.growth[k]; if (v < 0.06 || !seen(p.x, p.y, 30)) return;
-          const s = art.plants[p.kind][(wind + (p.x | 0)) & 1], q = 56 * p.size * (0.28 + 0.62 * v); g.drawImage(s.c, p.x - q / 2, p.y - q / 2, q, q);
+          const s = H.plantArt(art, sim, k, p.kind, (wind + (p.x | 0)) & 1), q = 56 * p.size * (0.28 + 0.62 * v); g.drawImage(s.c, p.x - q / 2, p.y - q / 2, q, q);
         });
         for (const b of sim.blooms) if (seen(b.x, b.y, 30)) { const v = smooth(0, 200, sim.now - b.born); if (v <= 0) continue; const q = 50 * b.size * (0.2 + 0.7 * v); g.drawImage(art.blooms[b.kind][(wind + (b.x | 0)) & 1].c, b.x - q / 2, b.y - q / 2, q, q); }
       }
@@ -107,7 +108,7 @@
       flat(); this.hull(seen, false);
       for (const s of small) { const run = s.v > 14, f = (Math.floor(t * (run ? 14 : 3)) + s.id) % 3; spin(art.skitter[run ? 1 : 0][f], lerp(s.px, s.x, alpha), lerp(s.py, s.y, alpha), s.a, s.size * (run ? 1 + 0.07 * Math.sin(t * 26 + s.id) : 1) * Math.max(1, 0.42 / z)); }
       for (const r of list) if (r.kind !== 'last') this.creature(r, far);
-      flat(); this.hull(seen, true);
+      flat(); this.fireLayer(seen); this.hull(seen, true);
       for (const r of list) if (r.kind === 'last') this.creature(r, far);
       flat(); if (!far) this.forest(seen);
 
@@ -122,11 +123,11 @@
         g.globalAlpha = 0.34 + 0.6 * sim.sky.mist; g.drawImage(s.c, x, y, q, u);
       }
       if (sim.sky.mist > 0.02) { g.globalAlpha = 0.36 * sim.sky.mist; g.fillStyle = '#8d93a8'; g.fillRect(0, 0, this.w, this.h); }
-      this.rain(dt, z);
+      this.rain(dt, z); this.seasonTint();
       if (light < 0.98) { g.globalAlpha = I.nightAlpha * (1 - light); g.fillStyle = I.night; g.fillRect(0, 0, this.w, this.h); }
       g.globalCompositeOperation = 'lighter';
       for (const r of list) this.shine(r, light, z);
-      this.hullShine(seen);
+      this.hullShine(seen); this.fireShine(seen);
       for (const p of sim.garden) if (p.grow >= 1 && seen(p.x, p.y, 60)) { const [x, y] = cam.project(p.x, p.y, 6), q = Math.max(30 * z, 5); g.globalAlpha = 0.16 + 0.3 * (1 - light); g.drawImage(art.glow.root.c, x - q, y - q, q * 2, q * 2); }
       // Light behind the clouds, slow to come and slower to go
       const f = sim.now - sim.sky.flash; if (f >= 0 && f < 2.4) { g.globalAlpha = 0.17 * Math.sin(Math.min(1, f / 0.5) * Math.PI / 2) * (1 - smooth(0.6, 2.4, f)); g.fillStyle = '#9db0d8'; g.fillRect(0, 0, this.w, this.h); }
@@ -158,8 +159,9 @@
       const S = this.sim.sky, g = this.g, W = this.w, Hh = this.h, a = this.sim.wind;
       if (!this.sim.hushed) this.fall = (this.fall || 0) + dt;
       const t = this.fall || 0, size = clamp(z, 0.45, 1.6), wrap = (v, n) => ((v % n) + n) % n;
-      if (S.rain > 0.02) {
-        const n = Math.round(L.drops * S.rain * clamp((W * Hh) / 7e5, 0.4, 2)), lx = Math.cos(a) * (12 + 34 * S.gust) * size, ly = Math.sin(a) * (12 + 34 * S.gust) * size, X = W + 200, Y = Hh + 200;
+      const cold = this.sim.season.cold; if (S.rain > 0.02 && cold > 0.05) this.snow(size);
+      if (S.rain > 0.02 && cold < 0.95) {
+        const n = Math.round(L.drops * S.rain * (1 - cold) * clamp((W * Hh) / 7e5, 0.4, 2)), lx = Math.cos(a) * (12 + 34 * S.gust) * size, ly = Math.sin(a) * (12 + 34 * S.gust) * size, X = W + 200, Y = Hh + 200;
         const lines = new Path2D(), rings = new Path2D();
         for (let i = 0; i < n; i++) {
           const v = t * 1.7 + i * 0.6180339, turn = Math.floor(v), u = v - turn, h = (i * 7919 + turn * 104729) % 1e6;

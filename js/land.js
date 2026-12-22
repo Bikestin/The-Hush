@@ -20,11 +20,11 @@
 
     // Height, sampled once. Everything about relief comes from this.
     measure() {
-      const w = this.world, n = (this.n = Math.ceil(w.size / CELL) + 1), { relief, grain: [k0, k1] } = w.plan, ca = Math.cos(k1), sa = Math.sin(k1);
+      const w = this.world, n = (this.n = Math.ceil(w.size / CELL) + 1);
       this.F = new Float32Array(n * n); this.E = new Float32Array(n * n); this.W = new Float32Array(n * n);
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const x = i * CELL, y = j * CELL, k = j * n + i;
-        this.F[k] = clamp((w.fbm((x * ca + y * sa) / relief + 30, (y * ca - x * sa) / (relief * k0), 3) - 0.22) * 9.2 - 0.3, 0, 4.99);
+        this.F[k] = w.relief(x, y);
         this.E[k] = w.edge(x, y); this.W[k] = w.forestAt(x, y);
       }
     }
@@ -111,6 +111,7 @@
       g.strokeStyle = 'rgba(12,10,18,.6)'; g.lineWidth = Math.max(2, 0.8 / scale);
       for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) { const p = this.relief[j * m + i]; if (p) g.stroke(p); }
       if (scale > 0.3) for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) for (const b of this.bits[j * m + i]) g.drawImage(b.s.c, b.x - (b.s.w * b.k) / 2, b.y - (b.s.h * b.k) / 2, b.s.w * b.k, b.s.h * b.k);
+      this.scars(g, near); this.beds(g, near, x0, y0, span);
       for (const l of w.landmarks) if (near(l.x, l.y, 720)) this.landmark(g, l, near);
       if (w.circle && near(w.circle.x, w.circle.y, w.circle.r)) { g.strokeStyle = 'rgba(12,10,18,.4)'; g.lineWidth = 5; for (const f of [0.72, 0.3]) { g.beginPath(); g.arc(w.circle.x, w.circle.y, w.circle.r * f, 0.3, TAU - 0.2); g.stroke(); } }
       for (const p of w.ponds) if (near(p.x, p.y, p.r * 1.5)) this.pond(g, p, scale);
@@ -118,8 +119,8 @@
       this.stillShadows(g, near);
       for (const o of w.rocks) if (near(o.x, o.y, o.r * 1.4)) { const s = (o.r * 2.75); g.drawImage(this.art.rocks[o.kind].c, o.x - s / 2, o.y - s / 2, s, s); }
       if (far) {
-        const v = this.sim.growth, A = this.art.plants;
-        w.eachPlantNear(x0 + span / 2, y0 + span / 2, span * 0.75 + 40, (k, p) => { if (v[k] < 0.08) return; const s = 58 * p.size * (0.4 + 0.6 * v[k]); g.drawImage(A[p.kind][0].c, p.x - s / 2, p.y - s / 2, s, s); });
+        const v = this.sim.growth;
+        w.eachPlantNear(x0 + span / 2, y0 + span / 2, span * 0.75 + 40, (k, p) => { if (v[k] < 0.08) return; const s = 58 * p.size * (0.4 + 0.6 * v[k]); g.drawImage(H.plantArt(this.art, this.sim, k, p.kind, 0).c, p.x - s / 2, p.y - s / 2, s, s); });
         for (const t of w.trees) if (near(t.x, t.y, 110)) { const q = t.r * 1.25; for (const s of this.art.trees[t.kind]) g.drawImage(s.c, t.x - q, t.y - q, q * 2, q * 2); }
       }
       tile.born = this.clock;
