@@ -79,8 +79,8 @@
     // The one that drinks, and the one that looks back up at it
     mirrored(list, far) {
       if (far) return; const g = this.g, R = this.ratio, s = this.sim; for (const r of list) {
-        if (r.act !== 'drink' && r.kind !== 'last') continue; const a = Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), D = r.kind === 'last' ? 60 : 17 * r.size, x = r.head.x + Math.cos(a) * D, y = r.head.y + Math.sin(a) * D; if (!s.world.waterNear(x, y, -4)) continue;
-        const A = this.art[r.look || r.kind], h = A.heads[r.kind === 'mimic' ? 2 : 0][Math.floor(this.time * 3) % 3], p = this.cam.project(x, y, 0), q = r.size * p[2] * R, b = a + Math.PI, c = Math.cos(b) * q, n = Math.sin(b) * q, w = 1 + 0.05 * Math.sin(this.time * 2.1 + r.id); g.setTransform(c * w, n * w, -n, c, p[0] * R, p[1] * R); g.globalAlpha = 0.34; g.drawImage(h.c, -h.w / 2, -h.h / 2, h.w, h.h); }
+        if (r.act !== 'drink' && r.kind !== 'last') continue; const a = Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), D = r.kind === 'last' ? 60 : 17 * r.size, x = r.head.x + Math.cos(a) * D, y = r.head.y + Math.sin(a) * D; if (!s.world.waterNear(x, y, 17 * r.size)) continue;
+        const A = this.art[r.look || r.kind], h = A.heads[r.kind === 'mimic' ? 2 : 0][Math.floor(this.time * 3) % 3], p = this.cam.project(x, y, 0), q = r.size * p[2] * R, b = a + Math.PI, w = 1 + 0.05 * Math.sin(this.time * 2.1 + r.id); m = q / R, face = this.cam.project(r.head.x, r.head.y, 0); this.rippled(p[0], p[1], (Math.max(h.w, h.h) * 0.72) * m, 0.4, face[1], (o) => { o.translate(p[0], p[1]); o.rotate(b); o.scale(m * w, m); o.drawImage(h.c, -h.w / 2, -h.h / 2, h.w, h.h); }); }
       g.globalAlpha = 1;
     },
     // Breath in the cold; drops shaken off; an open mouth

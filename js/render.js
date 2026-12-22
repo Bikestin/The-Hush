@@ -101,7 +101,7 @@
         g.globalAlpha = Math.max(0, 1 - age / L.footprintLife) * 0.7; spin(art.prints[p.k], p.x, p.y, p.a, p.r);
       }
       world(); g.strokeStyle = I.waterLine; g.lineWidth = 1.6;
-      for (const p of this.rings) { const q = (t - p.t) / 4; if (q < 0 || q > 1) continue; g.globalAlpha = 0.6 * (1 - q); g.beginPath(); g.arc(p.x, p.y, p.r * 4 * (1 + q * 5), 0, TAU); g.stroke(); }
+      for (const p of this.rings) { const q = (t - p.t) / 4; if (q < 0 || q > 1) continue; g.lineWidth = p.soft ? 0.7 : 1.6; g.globalAlpha = p.soft ? 0.42 * (1 - q) * Math.min(1, q * 9) : 0.6 * (1 - q); g.beginPath(); g.arc(p.x, p.y, p.r * 4 * (1 + q * 5), 0, TAU); g.stroke(); }
       g.globalAlpha = 1;
 
       const list = []; for (const r of this.rigs.values()) if (seen(r.x, r.y, r.kind === 'last' ? 420 : 150)) list.push(r);
@@ -136,7 +136,7 @@
       for (const p of sim.garden) if (p.grow >= 1 && seen(p.x, p.y, 60)) { const [x, y] = cam.project(p.x, p.y, 6), q = Math.max(30 * z, 5); g.globalAlpha = 0.16 + 0.3 * (1 - light); g.drawImage(art.glow.root.c, x - q, y - q, q * 2, q * 2); }
       // Light behind the clouds, slow to come and slower to go
       const f = sim.now - sim.sky.flash; if (f >= 0 && f < 2.4) { g.globalAlpha = 0.17 * Math.sin(Math.min(1, f / 0.5) * Math.PI / 2) * (1 - smooth(0.6, 2.4, f)); g.fillStyle = '#9db0d8'; g.fillRect(0, 0, this.w, this.h); }
-      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; this.lamps(seen, alpha); this.wispOver(light); g.setTransform(R, 0, 0, R, 0, 0);
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; this.lamps(seen, alpha); g.setTransform(R, 0, 0, R, 0, 0);
       if (dark > 0) { g.fillStyle = `rgba(8,6,12,${dark})`; g.fillRect(0, 0, this.w, this.h); }
     }
 
