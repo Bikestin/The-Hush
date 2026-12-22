@@ -119,6 +119,51 @@
     lifespan: [1500, 3200],
   },
 
+  // Carries rain to a lake that dried up, and eats what comes up there.
+  brimmer: {
+    startCount: 5,
+    maxCount: 9,
+    speed: 15,
+    turn: 0.6,
+    accel: 0.8,
+    roam: [620, 1150],    // how far from the lake it waits for rain
+    fillTime: 48,         // seconds of the hardest rain to fill the bowl
+    spillTime: 1500,
+    pourTime: 11,
+    hungerTime: 1050,
+    wastingTime: 900,
+    meal: 0.55,
+    eatTime: 8,
+    birthChance: 0.3,
+    grownAt: 800,
+    lifespan: [4200, 7600],
+    spacing: 86,
+    shutRange: 165,       // a stalker this near, and it closes
+    shutTime: 7,
+    griefRange: 800,
+    arriveAfter: 620,
+    temptsAt: 0.55,       // stalkers this hungry will try one
+    temptRange: 430,
+    temptAgain: 80,
+    harm: 0.03,
+  },
+  garden: { growTime: 190, dryTime: 330, rainTime: 420, witherTime: 420, keeps: 800, theftTime: 9, spacing: 74, most: 14 },
+
+  weather: {
+    firstCloud: 58,
+    gather: 24,           // clouds, before the rain
+    clear: [80, 170],
+    rain: [75, 130],
+    mist: [80, 150],
+    wind: [60, 120],
+    chance: { rain: 0.5, mist: 0.25, storm: 0.35 }, // the rest is wind
+    longestDry: 330,
+    soak: 260,            // seconds of hard rain until the ground can hold no more
+    dry: 900,
+    pondRise: 0.14,
+    flashEvery: [14, 34],
+  },
+
   mimic: {
     turn: 0.85,
     accel: 1.4,
@@ -178,9 +223,9 @@
     travelView: 620,      // pulls back while the target is farther than this
     hold: { follow: [22, 44], herd: [16, 28], land: [13, 18], empty: [9, 15], dead: [14, 22] },
     zoom: { follow: [1.5, 2.5], last: [0.62, 1.0], skitter: [2.0, 2.9], herd: [0.75, 1.1], empty: [1.0, 1.7], dead: [0.42, 0.8] },
-    weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, herd: 12, land: 6, empty: 8, dead: 6 },
+    weight: { grazer: 38, stalker: 17, skitter: 8, last: 17, brimmer: 17, herd: 12, land: 6, empty: 8, dead: 6 },
     minHoldBeforeDistraction: 7,
-    notice: { death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7 },
+    notice: { death: 0.95, birth: 0.8, call: 0.4, answer: 0.5, pulse: 0.55, left: 0.6, stalk: 0.6, hunt: 0.95, escape: 0.35, flee: 0.7, rain: 0.6, pour: 0.6, ate: 0.3 },
     driftSize: 9,
     driftSpeed: 0.13,
     panFriction: 2.6,
@@ -203,6 +248,7 @@
     footprintLife: 40,
     mimicPrintDelay: 2.6,
     mist: 9,
+    drops: 480,           // on a 1000 by 700 view, in the hardest rain
     fadeIn: 4,
   },
 
@@ -220,6 +266,7 @@
     stalker: ['#1b1722', '#100d16', '#4b3f58'], mask: '#e4d9bf', stare: '#f4e7a6',
     last: ['#8c7d66', '#5a4f43', '#c9b78e'], moss: '#4b5a48',
     skitter: ['#91869a', '#5d5468', '#cfc4d3'],
+    brimmer: ['#a68f8c', '#6b5a62', '#d2bfae'], bowl: '#2a2430', carried: '#5f8a99', root: ['#e2d6bd', '#a3907f', '#c4616a'], sprout: '#6f9a78',
     plant: ['#7ea69a', '#5c8580', '#c4e2d3'], bloom: '#ece2c4',
     tree: ['#15121d', '#262031', '#3a3149'],
     glow: [176, 226, 214], lastGlow: [244, 206, 140], deadGlow: [150, 176, 232], stareGlow: [244, 231, 166],
@@ -231,6 +278,7 @@
     grazer:  { len: 44, width: 21, height: 74, legPairs: 3, extraLeg: 0, spread: 26, stride: 26, stepTime: 0.6, lift: 13, neck: 31, head: 7.4, leg: 1.9, neckWidth: 7.5, tails: 2, tail: 27 },
     mimic:   { len: 45, width: 20, height: 76, legPairs: 3, extraLeg: 1, spread: 27, stride: 28, stepTime: 0.84, lift: 15, neck: 36, head: 7.2, leg: 1.8, neckWidth: 7, tails: 2, tail: 22 },
     stalker: { len: 58, width: 23, height: 27, legPairs: 4, extraLeg: 0, spread: 37, stride: 34, stepTime: 0.4, lift: 10, neck: 15, head: 12.5, leg: 1.9, neckWidth: 13, tails: 1, tail: 52 },
+    brimmer: { len: 58, width: 52, height: 25, legPairs: 3, extraLeg: 0, spread: 35, stride: 20, stepTime: 0.85, lift: 7, neck: 17, head: 9, leg: 3.4, neckWidth: 11, tails: 1, tail: 15 },
     last:    { len: 215, width: 86, height: 200, legPairs: 4, extraLeg: 0, spread: 104, stride: 84, stepTime: 2.0, lift: 34, neck: 140, head: 27, leg: 8, neckWidth: 28, tails: 3, tail: 130 },
   },
 
@@ -246,6 +294,9 @@
     small: 0.07,
     step: 0.13,
     pulse: 0.75,
+    rain: 0.3,
+    thunder: 0.35,
+    pour: 0.3,
     earshot: 1000,
     windSilence: [45, 100], // now and then the wind simply stops
     windSilenceLength: [7, 14],

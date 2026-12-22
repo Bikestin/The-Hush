@@ -117,7 +117,7 @@
       if (!this.grazers.length) return false;
       for (const s of this.stalkers) for (const g of this.grazers) {
         const d = dist(s, g), k = Math.max(0, Math.cos(angDiff(Math.atan2(s.y - g.y, s.x - g.x), this.wind)));
-        if (d < c.sight * (0.7 + 0.3 * this.light) || d < c.smell * k) return true;
+        if (d < c.sight * (0.7 + 0.3 * this.light) * this.sightNow || d < c.smell * k * this.scentNow) return true;
       }
       return false;
     },
@@ -205,6 +205,8 @@
       } else if (s.hunger > 0.34 && t > s.snackAt && s.wind > 0.5 && (P.mode === 'search' || P.mode === 'rest') && this.step_ % 5 === index % 5) {
         for (const k of this.skitters) if (k.act !== 'gone' && dist(s, k) < c.snackRange) { s.snack = k.id; s.snackUntil = t + 7; break; }
       }
+
+      if (this.tipOver(s, place, dt)) return;
 
       if (P.mode === 'rest') {
         s.why = 'rest';

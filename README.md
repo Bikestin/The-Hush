@@ -34,8 +34,13 @@ Nothing acts at random. Every creature has needs, senses and a memory, and does 
 | Grazers | Plants, water, sleep, each other | Stalkers | Where danger was before. They post sentries, ring their young, run toward safety, sometimes turn and charge, and mourn |
 | Stalkers | Grazers, skitters, the dead | The last one | Wind, cover, who is weak or alone, and where prey was last seen. They freeze when looked at and give up when tired |
 | Skitters | Plants | Everything larger | How far it is to the nearest hole |
+| Brimmers | Wellroot, which only grows where they pour | Stalkers | The sky. They have a bowl for a back. When clouds come they spread out under open sky, fill up, walk in file to the dried lake, and water it. They close when hunted, feed their young first, and do not pass their dead without pouring |
 | The last one | Plants, water | Nothing | Whether anyone will answer |
 | Something else | | | |
+
+## Weather
+
+Clear, mist, rain or wind, and sometimes a storm. Rain washes scent away, so hunters lose the herd; it also feeds plants, raises the water a little, and sends skitters home. Mist shortens everyone's sight. Wind carries scent farther. When everything falls silent, the rain stops where it is, in the air.
 
 ## Files
 
@@ -45,6 +50,7 @@ Nothing acts at random. Every creature has needs, senses and a memory, and does 
 | `js/plan.js` | The cards a map is drawn from |
 | `js/world.js` | The land: the dead thing, water, forest, plants, pathfinding. Follows from the seed alone |
 | `js/sim.js` | Time, movement, plants, omens, saving. Knows nothing about camera, drawing or sound |
+| `js/weather.js` | The sky, and what it does to sight and scent |
 | `js/life/*.js` | One file per kind of creature: what it needs, senses and decides |
 | `js/camera.js` | What to look at, and how to get there |
 | `js/rig.js` | Walking: feet, spine, neck. Only for show |
@@ -62,6 +68,8 @@ The panel at the bottom left pauses time or runs it at 1, 5, 20 or 100 times nor
 Add `?test` to the address to use a separate saved world instead (`?test&new` for a fresh one).
 
 When testing is over, set `time.controls` to `false` in `js/config.js`. The panel then only appears with `?test`.
+
+The panel's "rain" button brings clouds, and then rain.
 
 ## Tests
 

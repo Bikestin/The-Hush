@@ -106,7 +106,7 @@
       if (this.world.forestAt(s.x, s.y) > 0.35) range *= 0.65;
       range *= 1 + 0.35 * Math.cos(angDiff(Math.atan2(g.y - s.y, g.x - s.x), this.wind)); // on the air
       range *= 1 + g.fear * 0.3;
-      return d < range && !this.world.hidden(g.x, g.y, s.x, s.y); // stone hides them entirely
+      return d < range * this.sightNow && !this.world.hidden(g.x, g.y, s.x, s.y); // stone hides them entirely
     },
     // Run, stare, or carry on. Returns true while danger decides for them.
     watchForDanger(dt) {
@@ -237,7 +237,7 @@
       const asleep = g.act === 'sleep';
       g.age += dt; this.setSize(g);
       g.hunger = Math.min(1, g.hunger + (dt / c.hungerTime) * (asleep ? 0.35 : 1));
-      g.thirst = Math.min(1, g.thirst + (dt / c.thirstTime) * (asleep ? 0.35 : 1));
+      g.thirst = clamp(g.thirst + (dt / c.thirstTime) * (asleep ? 0.35 : 1) - (this.sky.rain * dt) / 260, 0, 1); // it runs into their mouths
       g.rest = clamp(g.rest + (asleep ? dt / 110 : -dt / 700), 0, 1);
       g.fear = Math.max(0, g.fear - dt / 25);
       if (g.hunger >= 1 || g.thirst >= 1) g.health -= dt / c.wastingTime;
@@ -397,7 +397,7 @@
     find(id) {
       if (id === this.last.id) return this.last;
       if (id === this.mimic.id) return this.mimic;
-      return this.byId(id) || this.stalkers.find((s) => s.id === id) || this.skitters.find((s) => s.id === id) || null;
+      return this.byId(id) || this.stalkers.find((s) => s.id === id) || this.skitters.find((s) => s.id === id) || this.brimmers.find((s) => s.id === id) || null;
     },
 
     die(g, index, killed = false) {

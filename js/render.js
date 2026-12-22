@@ -14,7 +14,7 @@
     return out;
   };
 
-  const WIDE = new Set(['look', 'still', 'flee', 'charge', 'watch', 'raise', 'call']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'eat']);
+  const WIDE = new Set(['look', 'still', 'flee', 'charge', 'watch', 'raise', 'call', 'catch']), HUNT = new Set(['chase', 'bite', 'creep', 'freeze', 'eat']);
 
   class Renderer {
     constructor(view, sim, cam) {
@@ -50,10 +50,10 @@
         // Nobody walks properly where nobody looks.
         if (Math.abs(c.x - cam.x) > W || Math.abs(c.y - cam.y) > Hh) return;
         let r = this.rigs.get(c.id); if (!r) this.rigs.set(c.id, (r = new H.Rig(c)));
-        r.tick = tick; r.act = c.act;
+        r.tick = tick; r.act = c.act; r.load = c.load || 0;
         r.update(c, lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha), c.pa + (c.a - c.pa) * alpha, dt, this.time, onStep, Math.max(1, this.pace));
       };
-      s.grazers.forEach(one); s.stalkers.forEach(one); one(s.mimic); one(s.last);
+      s.grazers.forEach(one); s.stalkers.forEach(one); s.brimmers.forEach(one); one(s.mimic); one(s.last);
       for (const [id, r] of this.rigs) if (r.tick !== tick) this.rigs.delete(id);
       const old = this.time - L.footprintLife;
       while (this.prints.length && (this.prints[0].t < old || this.prints.length > 700)) this.prints.shift();
@@ -83,6 +83,8 @@
         });
         for (const b of sim.blooms) if (seen(b.x, b.y, 30)) { const v = smooth(0, 200, sim.now - b.born); if (v <= 0) continue; const q = 50 * b.size * (0.2 + 0.7 * v); g.drawImage(art.blooms[b.kind][(wind + (b.x | 0)) & 1].c, b.x - q / 2, b.y - q / 2, q, q); }
       }
+      for (const p of sim.garden) if (seen(p.x, p.y, 60)) this.root(p, t);
+      g.globalAlpha = 1;
       for (const b of sim.bodies) if (seen(b.x, b.y, 90)) { g.globalAlpha = 1 - smooth(0.5, 1, b.sink); spin(art.dead[b.kind], b.x, b.y, b.a, b.size * (0.72 + 0.28 * Math.max(b.meat, 0.2)) * (1 - b.sink * 0.15)); }
       if (z > 0.3) for (const p of this.prints) {
         const age = t - p.t; if (age < 0 || !seen(p.x, p.y, 20)) continue;
@@ -103,20 +105,72 @@
       for (const r of list) if (r.kind === 'last') this.creature(r, far);
       flat(); if (!far) this.forest(seen);
 
+      this.clouds(dt);
       // Curls of mist, carried by the same wind the animals smell on
       const a = sim.wind;
       for (const f of this.fog) {
-        f.x = (f.x + Math.cos(a) * f.v * dt + 6200) % 6200; f.y = (f.y + Math.sin(a) * f.v * dt + 6200) % 6200;
+        const blow = 1 + sim.sky.gust * 9;
+        f.x = (f.x + Math.cos(a) * f.v * blow * dt + 6200) % 6200; f.y = (f.y + Math.sin(a) * f.v * blow * dt + 6200) % 6200;
         const k = z * 1.18, s = art.mist[f.k], q = s.w * f.s * k, u = s.h * f.s * k, x = (f.x - 500 - cam.x) * k + this.w / 2, y = (f.y - 500 - cam.y) * k + this.h / 2;
         if (x < -q || y < -u || x > this.w || y > this.h) continue;
-        g.globalAlpha = 0.34; g.drawImage(s.c, x, y, q, u);
+        g.globalAlpha = 0.34 + 0.6 * sim.sky.mist; g.drawImage(s.c, x, y, q, u);
       }
+      if (sim.sky.mist > 0.02) { g.globalAlpha = 0.36 * sim.sky.mist; g.fillStyle = '#8d93a8'; g.fillRect(0, 0, this.w, this.h); }
+      this.rain(dt, z);
       if (light < 0.98) { g.globalAlpha = I.nightAlpha * (1 - light); g.fillStyle = I.night; g.fillRect(0, 0, this.w, this.h); }
       g.globalCompositeOperation = 'lighter';
       for (const r of list) this.shine(r, light, z);
       this.hullShine(seen);
+      for (const p of sim.garden) if (p.grow >= 1 && seen(p.x, p.y, 60)) { const [x, y] = cam.project(p.x, p.y, 6), q = Math.max(30 * z, 5); g.globalAlpha = 0.16 + 0.3 * (1 - light); g.drawImage(art.glow.root.c, x - q, y - q, q * 2, q * 2); }
+      // Light behind the clouds, slow to come and slower to go
+      const f = sim.now - sim.sky.flash; if (f >= 0 && f < 2.4) { g.globalAlpha = 0.17 * Math.sin(Math.min(1, f / 0.5) * Math.PI / 2) * (1 - smooth(0.6, 2.4, f)); g.fillStyle = '#9db0d8'; g.fillRect(0, 0, this.w, this.h); }
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
       if (dark > 0) { g.fillStyle = `rgba(8,6,12,${dark})`; g.fillRect(0, 0, this.w, this.h); }
+    }
+
+    // One plant in the mud: the damp, then whatever has come up
+    root(p, t) {
+      const g = this.g, d = this.art.damp, v = clamp(p.grow, 0, 1);
+      if (p.water > 0) { g.globalAlpha = Math.min(1, 0.3 + p.water * 0.8); const q = 96 * (0.42 + 0.28 * Math.min(1, p.water)); g.drawImage(d.c, p.x - q / 2, p.y - q / 2, q, q); }
+      if (v < 0.06) return;
+      const stage = v >= 1 ? 3 : v > 0.66 ? 2 : v > 0.3 ? 1 : 0, s = this.art.roots[p.kind][stage][(Math.floor(t * 1.2) + p.id) & 1], q = 52 * p.size * (0.72 + 0.28 * v); // it breathes a little when ripe
+      g.globalAlpha = 1; const k = q * (stage === 3 ? 1 + 0.03 * Math.sin(t * 1.4 + p.id) : 1); g.drawImage(s.c, p.x - k / 2, p.y - k / 2, k, k);
+    }
+    clouds(dt) {
+      const S = this.sim.sky, g = this.g, z = this.cam.zoom, a = this.sim.wind, N = 7400, s = this.art.cloud;
+      this.drift ||= [0, 0]; const v = (26 + 50 * S.gust) * dt; this.drift[0] += Math.cos(a) * v; this.drift[1] += Math.sin(a) * v;
+      if (S.cloud < 0.02) return;
+      for (let i = 0; i < 9; i++) {
+        const q = 2300 + (i % 3) * 500, x = ((((i * 2531 + this.drift[0]) % N) + N) % N - 1100 - this.cam.x) * z + this.w / 2, y = ((((i * 4177 + this.drift[1]) % N) + N) % N - 1100 - this.cam.y) * z + this.h / 2, k = q * z;
+        if (x < -k / 2 || y < -k / 2 || x > this.w + k / 2 || y > this.h + k / 2) continue;
+        g.globalAlpha = 0.75 * S.cloud; g.drawImage(s.c, x - k / 2, y - k / 2, k, k);
+      }
+      g.globalAlpha = 0.2 * S.cloud; g.fillStyle = '#0a0c1c'; g.fillRect(0, 0, this.w, this.h);
+    }
+    // Seen from above, rain falls away from the eye. When everything holds its breath, so does the rain.
+    rain(dt, z) {
+      const S = this.sim.sky, g = this.g, W = this.w, Hh = this.h, a = this.sim.wind;
+      if (!this.sim.hushed) this.fall = (this.fall || 0) + dt;
+      const t = this.fall || 0, size = clamp(z, 0.45, 1.6), wrap = (v, n) => ((v % n) + n) % n;
+      if (S.rain > 0.02) {
+        const n = Math.round(L.drops * S.rain * clamp((W * Hh) / 7e5, 0.4, 2)), lx = Math.cos(a) * (12 + 34 * S.gust) * size, ly = Math.sin(a) * (12 + 34 * S.gust) * size, X = W + 200, Y = Hh + 200;
+        const lines = new Path2D(), rings = new Path2D();
+        for (let i = 0; i < n; i++) {
+          const v = t * 1.7 + i * 0.6180339, turn = Math.floor(v), u = v - turn, h = (i * 7919 + turn * 104729) % 1e6;
+          const x = wrap(((h * 0.7548777) % 1) * X - this.cam.x * z, X) - 100, y = wrap(((h * 0.5698403) % 1) * Y - this.cam.y * z, Y) - 100;
+          if (u < 0.62) { const p = 1 - u / 0.62, e = p + 0.13, f = 0.34; lines.moveTo(x + (x - W / 2) * p * f - lx * p * 2, y + (y - Hh / 2) * p * f - ly * p * 2); lines.lineTo(x + (x - W / 2) * e * f - lx * e * 2, y + (y - Hh / 2) * e * f - ly * e * 2); } else { const q = (u - 0.62) / 0.38, R = (1.5 + 6.5 * q) * size; rings.moveTo(x + R, y); rings.ellipse(x, y, R, R * 0.9, 0, 0, TAU * (1 - q * 0.45)); }
+        }
+        g.strokeStyle = I.waterLine; g.globalAlpha = 0.72; g.lineWidth = 1.7 * Math.sqrt(size); g.stroke(lines); g.globalAlpha = 0.5; g.lineWidth = 1.3; g.stroke(rings);
+      }
+      if (S.gust > 0.05) { // what the wind has picked up
+        const bits = new Path2D(), n = Math.round(34 * S.gust), c = Math.cos(a), s = Math.sin(a), X = W + 300, Y = Hh + 300;
+        for (let i = 0; i < n; i++) {
+          const sp = (190 + (i % 5) * 60) * Math.max(0.6, size), x = wrap(i * 397 + c * t * sp - this.cam.x * z, X) - 150, y = wrap(i * 811 + s * t * sp + Math.sin(t * 2 + i) * 16 - this.cam.y * z, Y) - 150, l = 13 + (i % 4) * 8, w = Math.sin(t * 3 + i * 2) * 5;
+          bits.moveTo(x, y); bits.quadraticCurveTo(x - c * l * 0.5 - s * w, y - s * l * 0.5 + c * w, x - c * l, y - s * l);
+        }
+        g.strokeStyle = I.boneShade; g.globalAlpha = 0.55 * S.gust; g.lineWidth = 1.5; g.stroke(bits);
+      }
+      g.globalAlpha = 1;
     }
 
     glints(p) {
@@ -181,11 +235,27 @@
       };
       const face = () => {
         // The mimic has never been seen to blink.
-        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = blink || r.act === 'sleep' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
+        const blink = r.kind !== 'mimic' && (this.time * 0.9 + r.id * 3.7) % 5.3 < 0.16, mood = blink || r.act === 'sleep' || r.act === 'clamp' ? 1 : (hunter ? HUNT : WIDE).has(r.act) ? 2 : 0;
         put(A.heads[mood][f], head, Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x), k * (last ? 1 : 1.12));
       };
-      const body = () => put(A.body[f], P((r.rear.x + r.front.x) / 2, (r.rear.y + r.front.y) / 2, r.h), Math.atan2(r.front.y - r.rear.y, r.front.x - r.rear.x), k * (1 + 0.018 * Math.sin(r.breath * TAU)));
-      if (hunter || r.head.z < r.h * 0.85) { neck(); body(); face(); } else { body(); neck(); face(); }
+      const body = () => {
+        const at = P((r.rear.x + r.front.x) / 2, (r.rear.y + r.front.y) / 2, r.h), a = Math.atan2(r.front.y - r.rear.y, r.front.x - r.rear.x), q = k * (1 + 0.018 * Math.sin(r.breath * TAU));
+        put(A.body[f], at, a, q);
+        if (!A.water || r.load < 0.03) return;
+        // It slops about as they walk, and runs to the front when they kneel.
+        const v = Math.hypot(r.vx, r.vy), tip = r.act === 'pour' ? 9 * k * at[2] : Math.sin(this.time * 2.3 + r.id) * Math.min(1.4, v * 0.1) * k * at[2];
+        put(A.water[f], [at[0] + Math.cos(a) * tip, at[1] + Math.sin(a) * tip, at[2]], a, q * (0.3 + 0.7 * Math.sqrt(r.load)));
+        if (r.act !== 'pour' || far) return;
+        g.setTransform(R, 0, 0, R, 0, 0); g.lineCap = 'round';
+        for (const [w, c, o] of [[5.4, I.line, 1], [3.2, I.carried, 1], [1, '#d9ebea', 0.8]]) {
+          g.beginPath(); g.strokeStyle = c; g.globalAlpha = o; g.lineWidth = w * k * at[2];
+          for (const e of [-1, 1]) { const p = (d, n, h) => P(r.mid.x + Math.cos(a) * d * k - Math.sin(a) * n * k, r.mid.y + Math.sin(a) * d * k + Math.cos(a) * n * k, h), s0 = p(26, e * 15, r.h), s1 = p(39, e * (19 + Math.sin(this.time * 9 + e) * 1.5), r.h * 0.8), s2 = p(46, e * 14, 0); g.moveTo(s0[0], s0[1]); g.quadraticCurveTo(s1[0], s1[1], s2[0], s2[1]); }
+          g.stroke();
+        }
+        g.globalAlpha = 1;
+      };
+      if (r.act === 'clamp' && r.crouch > 0.5) body(); // nobody home
+      else if (r.kind === 'brimmer' || hunter || r.head.z < r.h * 0.85) { neck(); body(); face(); } else { body(); neck(); face(); }
     }
 
     // Light that the ink cannot give
@@ -196,6 +266,7 @@
         if (r.act !== 'sleep') { const a = Math.atan2(r.head.y - r.front.y, r.head.x - r.front.x); for (const e of [-1, 1]) spot(r.head.x - Math.sin(a) * 5 * e * r.size, r.head.y + Math.cos(a) * 5 * e * r.size, r.head.z, Math.max(5 * r.size, 3 / z), 0.3 + 0.55 * night); }
         return;
       }
+      if (r.kind === 'brimmer') { if (r.load > 0.1) spot(r.x, r.y, r.h, Math.max(34 * r.size, 6 / z), (0.1 + 0.34 * night) * r.load); return; } // only the water shines
       if (r.kind === 'mimic' && r.crouch > 0.6) return;
       const b = 0.75 + 0.25 * Math.sin(r.breath * TAU);
       spot(r.x, r.y, r.h, Math.max(S.len * (last ? 0.75 : 0.9) * r.size, (last ? 18 : 9) / z), (last ? 0.3 : 0.13) * b + 0.24 * night * b + 0.3 * smooth(0.5, 0.15, z));

@@ -63,6 +63,7 @@
       for (const g of herd) add((K.weight.grazer / herd.length) * (was?.id === g.id ? 0 : 1), { kind: 'follow', id: g.id });
       add(was?.id === s.last.id ? 0 : K.weight.last, { kind: 'follow', id: s.last.id });
       for (const g of s.stalkers) add(was?.id === g.id ? 0 : K.weight.stalker / s.stalkers.length, { kind: 'follow', id: g.id });
+      for (const g of s.brimmers) add(was?.id === g.id ? 0 : ((g.plan === 'carry' || g.plan === 'eat' ? 1.6 : 1) * K.weight.brimmer) / s.brimmers.length, { kind: 'follow', id: g.id });
       const out = s.skitters.filter((o) => o.act !== 'gone');
       if (out.length) { const o = out[Math.floor(Math.random() * out.length)]; add(K.weight.skitter, { kind: 'follow', id: o.id }); }
       if (herd.length > 1) add(was?.kind === 'herd' ? 0 : K.weight.herd, { kind: 'herd' });
@@ -111,6 +112,8 @@
       else if (e.type === 'hunt') this.queue.push({ in: 0.2, urgent: true, shot: { kind: 'follow', id: e.prey, hold: 26, zoom: 1.05 } });
       else if (e.type === 'flee' || e.type === 'escape') this.queue.push({ in: 0.6, shot: { kind: 'herd', hold: 20, zoom: 0.8 } });
       else if (e.type === 'stalk') { const o = s.stalkers[Math.floor(Math.random() * s.stalkers.length)]; if (o) this.queue.push({ in: 2, shot: { kind: 'follow', id: o.id, hold: 45, zoom: 1.1 } }); }
+      else if (e.type === 'rain') { const o = s.brimmers[Math.floor(Math.random() * s.brimmers.length)]; if (o) this.queue.push({ in: 9, shot: { kind: 'follow', id: o.id, hold: 36, zoom: 1.25 } }); }
+      else if (e.type === 'pour' || e.type === 'ate') this.queue.push({ in: 0.5, shot: { kind: 'follow', id: e.id, hold: 22, zoom: 1.7 } });
       else if (e.type === 'birth') this.queue.push({ in: 2, shot: { kind: 'follow', id: e.id } });
       // Whatever answers, the camera goes to the one that heard it.
       else if (e.type === 'call' || e.type === 'answer') this.queue.push({ in: 1, shot: { kind: 'follow', id: s.last.id, hold: 30 } });

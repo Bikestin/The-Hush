@@ -49,6 +49,13 @@
         return { fl, g, f, i, amp };
       });
 
+      // Rain: a hiss, and a patter nearer by
+      this.rain = c.createGain(); this.rain.gain.value = 0; this.rain.connect(this.master);
+      for (const [f, q, amp, pan] of [[1500, 0.5, 1.6, -0.35], [3200, 0.7, 2.2, 0.35], [620, 1.2, 0.5, 0]]) {
+        const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); src.buffer = nb; src.loop = true; src.loopEnd = (nl - join) / c.sampleRate; src.playbackRate.value = 1.3;
+        fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q; g.gain.value = amp; src.connect(fl); fl.connect(g); this.to(g, this.rain, pan); src.start(0, Math.random() * 6);
+      }
+
       // Something very large, breathing, or not
       this.drone = c.createGain(); this.drone.gain.value = 0; this.drone.connect(this.master);
       for (const [hz, amp] of [[110, 0.7], [165.6, 0.5], [219, 0.5], [261, 0.28], [331.5, 0.16]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = hz; g.gain.value = amp; o.connect(g); g.connect(this.drone); o.start(); }
@@ -86,7 +93,9 @@
       if ((this.wait = (this.wait || 0) - dt) < 0) {
         this.wait = 0.12;
         const p = sim.pulseAge, stopped = sim.hushed || (p > 0.7 && p < 9), quiet = this.silence > 0;
-        const gust = 0.66 + 0.34 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 1);
+        const sky = sim.sky || { rain: 0, gust: 0, mist: 0 };
+        this.rain.gain.setTargetAtTime(stopped ? 0 : S.rain * sky.rain, now, stopped ? 0.1 : 1.5);
+        const gust = (1 + 0.9 * sky.gust - 0.5 * sky.mist) * (0.66 + 0.34 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 1));
         this.wind.gain.setTargetAtTime(stopped ? 0 : quiet ? S.wind * 0.05 : S.wind * gust, now, stopped ? 0.12 : 2);
         this.drone.gain.setTargetAtTime(stopped || quiet ? 0 : S.drone * (0.35 + 0.65 * smooth(-0.4, 1, Math.sin(t * 0.42))) * (1.25 - 0.5 * sim.light), now, stopped ? 0.15 : 1.2);
         this.world.gain.setTargetAtTime(sim.hushed ? 0 : 1, now, sim.hushed ? 0.1 : 1.2);
@@ -119,6 +128,10 @@
       else if (e.type === 'snatched') this.squeak(w);
       else if (e.type === 'death') this.sigh(w);
       else if (e.type === 'pulse') this.beat(w);
+      else if (e.type === 'thunder') this.thunder();
+      else if (e.type === 'pour') this.trickle(w);
+      else if (e.type === 'ate') this.crunch(w);
+      else if (e.type === 'clamp') this.thud({ near: w.near * 0.5, pan: w.pan });
     }
 
     // One voice: notes are [when 0..1, hertz], shape is [when 0..1, loudness 0..1]
@@ -200,6 +213,18 @@
       }
       this.voice(this.soon + 1.1, 5, v * 0.3, [[0, 208], [0.4, 185], [1, 139]], [[0.3, 1], [0.6, 0.5], [1, 0]], [['sawtooth', 1, 0.25], ['sawtooth', 1.013, 0.25], ['sine', 1.5, 0.3]], [260, 620], p, 1.2, 0.3, [0.7, 0.02]);
     }
+
+    // Rolls in long after the light, from no particular side.
+    thunder() {
+      const w = { near: 1, pan: rnd(-0.5, 0.5) }, t = this.soon + rnd(2.5, 5);
+      for (let i = 0; i < 5; i++) { const d = i * rnd(0.5, 0.95); this.burst(t + d, rnd(1.6, 3), S.thunder * (1 - i * 0.15) * 1.5, rnd(190, 420), 0.7, w, 0.9); }
+    }
+    trickle(w) {
+      if (w.near < 0.12) return; let t = this.soon;
+      this.burst(t, 6, S.pour * w.near * 0.7, 1300, 1.1, w, 0.4);
+      for (let i = 0; i < 26; i++) { const hz = rnd(520, 1150); this.voice(t, 0.09, S.pour * 0.5 * w.near * (1 - i / 34), [[0, hz], [1, hz * 1.7]], [[0.2, 1], [1, 0]], [['sine', 1, 0.9]], [3000, 3000], w, 0.5, 0.8); t += rnd(0.08, 0.36); }
+    }
+    crunch(w) { if (w.near < 0.15) return; let t = this.soon; for (let i = 0; i < 4; i++) { this.burst(t, 0.09, S.pour * w.near * 2.4, rnd(800, 1500), 1.6, w, 0.3); t += rnd(0.24, 0.4); } }
 
     // A foot coming down.
     foot(x, y, size, kind, cam) {

@@ -11,8 +11,9 @@
     last: HULL | EDGE | FOREST, // it is tall enough to wade
     stalker: HULL | WATER | EDGE, // the forest does not stop these
     skitter: HULL | WATER | EDGE,
+    brimmer: HULL | WATER | FOREST | EDGE, // no sky in there
   };
-  const SAVE_VERSION = 3;
+  const SAVE_VERSION = 4;
 
   class Sim {
     constructor(seed, saved) {
@@ -21,6 +22,8 @@
       this.quiet = false;   // true while catching up: nobody is told
       if (saved) this.restore(saved);
       else this.begin(seed);
+      if (!this.sky) this.beginWeather(); // a world from before there was any
+      if (!this.brimmers) this.beginBrimmers();
       this.refreshWater();
     }
 
@@ -75,6 +78,8 @@
       });
       this.beginSmall();
       this.beginPack(spot);
+      this.beginWeather();
+      this.beginBrimmers();
       this.pulse = { next: C.pulse.first, start: -1e9 };
       this.hush = { next: C.hush.first, end: -1e9 };
       for (const c of this.creatures()) for (let i = 0; i < 60; i++) this.collide(c); // nobody begins inside a stone
@@ -155,24 +160,26 @@
 
     tell(type, at, extra) { if (!this.quiet) this.events.push({ type, x: at.x, y: at.y, id: at.id, ...extra }); }
 
-    creatures() { return [...this.grazers, ...this.stalkers, ...this.skitters, this.mimic, this.last]; }
+    creatures() { return [...this.grazers, ...this.stalkers, ...this.skitters, ...this.brimmers, this.mimic, this.last]; }
     // Which way the air moves. It carries smells, and everyone here knows it.
-    get wind() { return this.world.windDir + Math.sin(this.now / 410) * 1.3; }
+    get wind() { return this.world.windDir + Math.sin(this.now / 410) * 1.3 + this.sky.gust * 0.5 * Math.sin(this.now / 23); }
 
-    refreshWater() { this.world.setTime(Math.floor(this.step_ / 200) * 200 * C.time.step); }
+    refreshWater() { this.world.setTime(Math.floor(this.step_ / 200) * 200 * C.time.step, this.pooled); }
 
     step() {
       const dt = C.time.step;
       this.step_++;
-      if (this.step_ % 200 === 0) this.refreshWater();
+      this.updateWeather(dt);
+      if (this.step_ % 200 === 0) { this.pooled = this.sky.wet * C.weather.pondRise; this.refreshWater(); }
       const was = (c) => { c.px = c.x; c.py = c.y; c.pa = c.a; };
-      this.grazers.forEach(was); this.stalkers.forEach(was); this.skitters.forEach(was); was(this.mimic); was(this.last); was(this.herd.guide);
+      this.grazers.forEach(was); this.stalkers.forEach(was); this.skitters.forEach(was); this.brimmers.forEach(was); was(this.mimic); was(this.last); was(this.herd.guide);
       this.omens();
       this.updateHerd(dt);
       // Backwards, since the dead leave the list.
       for (let i = this.grazers.length - 1; i >= 0; i--) this.updateGrazer(this.grazers[i], i, dt);
       this.updateSmall(dt);
       this.updatePack(dt);
+      this.updateBrimmers(dt);
       this.updateMimic(dt);
       this.updateLast(dt);
       this.spread();
@@ -295,7 +302,7 @@
     // ---- the ground ---------------------------------------------------------------------------
     ground(dt) {
       const N = 10, s = this.step_ % N, slow = dt * N, G = this.growth, w = this.world, r = this.rng;
-      for (let i = s; i < G.length; i += N) if (G[i] < 1) G[i] = Math.min(1, G[i] + slow / C.plants.regrow);
+      for (let i = s; i < G.length; i += N) if (G[i] < 1) G[i] = Math.min(1, G[i] + (slow / C.plants.regrow) * (1 + 1.6 * this.sky.rain));
       if (s === 0) for (let i = this.bodies.length - 1; i >= 0; i--) {
         const b = this.bodies[i];
         if (b.eatenAt === undefined || this.now - b.eatenAt > 20) b.sink += slow / C.bodies.sinkTime;
@@ -308,7 +315,7 @@
           if (this.blooms.length > 400) this.blooms.splice(0, C.plants.bloomPerBody);
         }
       }
-      if (this.step_ % 600 === 0) { const k = 1 - 60 * C.wear.fade; for (let i = 0; i < this.wear.length; i++) this.wear[i] *= k; }
+      if (this.step_ % 600 === 0) { const k = 1 - 60 * C.wear.fade * (1 + 5 * this.sky.rain); for (let i = 0; i < this.wear.length; i++) this.wear[i] *= k; }
       // New life, if there is room for it.
       if (s === 5 && this.light > 0.4 && (this.herd.mode === 'graze' || this.herd.mode === 'roam') && this.grazers.length < C.grazer.maxCount) {
         for (const g of this.grazers) {
@@ -327,10 +334,10 @@
     // ---- keeping it -----------------------------------------------------------------------------
     save() {
       const bytes = (a, k) => { let s = ''; for (const v of a) s += String.fromCharCode(Math.round(clamp(v, 0, 1) * k)); return btoa(s); };
-      const { step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush } = this;
+      const { step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush, sky, pooled, brimmers, brimmersAt, garden } = this;
       return JSON.stringify({
         version: SAVE_VERSION, seed: this.world.seed, rng: this.rng.s,
-        step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush,
+        step_, nextId, bodies, mourn, linger, blooms, strangersAt, leftPlaces, herd, grazers, stalkers, skitters, burrows, pack, packAt, mimic, last, pulse, hush, sky, pooled, brimmers, brimmersAt, garden,
         growth: this.growth, wear: bytes(this.wear, 255),
       }, (k, v) => (k === 'growth' ? v.map((x) => Math.round(x * 1e4) / 1e4) : v));
     }
@@ -345,7 +352,7 @@
     static load(text) {
       try {
         const d = JSON.parse(text);
-        return d && d.version === SAVE_VERSION ? new Sim(d.seed, d) : null;
+        return d && (d.version === SAVE_VERSION || d.version === 3) ? new Sim(d.seed, d) : null;
       } catch { return null; }
     }
   }

@@ -274,9 +274,9 @@
       return null;
     }
 
-    // Water levels depend only on time, so there is nothing to save.
-    setTime(t) {
-      for (const p of this.ponds) p.level = clamp(p.base + p.amp * Math.sin((TAU * t) / p.period + p.phase), 0, 1);
+    // Water levels depend on time, and a little on rain.
+    setTime(t, rain = 0) {
+      for (const p of this.ponds) p.level = clamp(p.base + p.amp * Math.sin((TAU * t) / p.period + p.phase) + (p === this.deadPond ? 0 : rain), 0, 1);
       this.eachCell((i, x, y) => {
         this.nav[i] = this.fixedNav[i] | (this.waterNear(x, y, 12) ? WATER : 0);
       });

@@ -119,6 +119,71 @@
     });
   }
 
+  // A basin on short legs. Something grew the rim on purpose.
+  function brimmerBody(S) {
+    return frames(3, 84, 76, 5, (g, r, k) => {
+      const pts = Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * TAU; return [Math.cos(a) * 31 * (i % 2 ? 1.03 : 0.96), Math.sin(a) * 27 * (i % 2 ? 1.03 : 0.95)]; });
+      shape(g, shake(pts, 0.5, r), {
+        fill: I.brimmer[0], shade: I.brimmer[1], shadeAt: [-1.5, -5], line: 2,
+        inside: (q) => {
+          q.save(); q.beginPath(); q.rect(-45, 8, 90, 40); q.clip(); hatch(q, -34, 4, 34, 30, 0.9, 3, 0.7, SOFT, r); q.restore();
+          for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU + 0.2; brush(q, [[Math.cos(a) * 23, Math.sin(a) * 19.5], [Math.cos(a) * 30, Math.sin(a) * 26]], 1.3, 0.5, SOFT, r); }
+        },
+      }, r);
+      // The bowl, with a tide mark for every year it stayed empty
+      shape(g, shake(ring(21.5, 17.8, 14, k, 0.03), 0.35, r), {
+        fill: I.bowl, line: 2,
+        inside: (q) => { for (const f of [0.82, 0.62, 0.4]) { q.beginPath(); closed(q, shake(ring(21 * f, 17.4 * f, 12, k, 0.05, 0.6, 1), 0.3, r)); q.strokeStyle = 'rgba(210,191,174,.3)'; q.lineWidth = 0.8; q.stroke(); } },
+      }, r);
+      for (const [x, y, q] of [[-26, -9, 2.4], [-27, 6, 1.8], [-17, 21, 2.2], [14, -22, 2]]) { dot(g, x, y, q + 0.9, I.line); dot(g, x, y, q, I.brimmer[2]); } // barnacles, more or less
+    });
+  }
+  const brimWater = () => frames(3, 48, 42, 5, (g, r, k) => {
+    shape(g, shake(ring(19.6, 16, 12, k, 0.03), 0.4, r), { fill: I.carried, shade: '#3c5a6b', shadeAt: [1, 3.5], line: 1.3 }, r);
+    brush(g, [[-11, -6], [-4, -9.5], [5, -9]], 1.7, 0.5, '#d9ebea', r); brush(g, [[8, 6], [12, 2]], 1.1, 0.4, '#a9cdd2', r);
+  });
+  function brimmerHead(mood) {
+    return frames(3, 38, 34, 6, (g, r) => {
+      for (const e of [-1, 1]) brush(g, [[-3, e * 5], [-1, e * 10], [3, e * 13]], 2, 0.8, I.line, r); // feelers for the weather
+      shape(g, shake(outline(24, [4, 7.6, 8.6, 8.2, 7.4, 4.6]), 0.3, r), { fill: I.brimmer[0], shade: I.brimmer[1], shadeAt: [-0.5, -2.6], line: 1.6 }, r);
+      for (const e of [-1, 1]) {
+        const x = 2.5, y = e * 5.6;
+        if (mood === 1) { brush(g, [[x - 2.6, y], [x, y + e], [x + 2.6, y]], 1, 0.8, I.line, r); continue; }
+        const q = mood === 2 ? 3.5 : 3; dot(g, x, y, q + 0.9, I.line); dot(g, x, y, q, '#e9e2cf'); dot(g, x - 0.4, y + e * 0.4, mood === 2 ? 1 : 1.7, I.line);
+        if (!mood) brush(g, [[x - 3, y - e * 2], [x + 0.5, y - e * 2.8], [x + 3.4, y - e * 1.5]], 1.7, 1.1, I.brimmer[1], r);
+      }
+      brush(g, [[10, -4.4], [8.6, 0], [10, 4.4]], 1.2, 1, I.line, r); // the mouth turns down
+    });
+  }
+  // What comes up in the mud. When it is ripe, it opens.
+  function wellroot(seed, stage, lean) {
+    return sprite(64, 64, 4, (g) => {
+      const k = new Rng(seed * 17 + 3), r = new Rng(seed * 5 + lean + stage * 9), t = k.next() * TAU, n = 5 + k.int(3), big = [0.35, 0.62, 0.86, 1][stage];
+      for (let i = 0; i < n; i++) {
+        const a = t + (i / n) * TAU + k.range(-0.2, 0.2) + lean * 0.05, L = k.range(20, 27) * (0.4 + 0.6 * big), p = [[Math.cos(a) * 5, Math.sin(a) * 5], [Math.cos(a) * L * 0.6, Math.sin(a) * L * 0.6], [Math.cos(a + 0.35) * L, Math.sin(a + 0.35) * L]];
+        brush(g, p, 7.4 * big + 1.6, 2.6, I.line, r); brush(g, p, 5.6 * big, 1, I.sprout, r); brush(g, p, 0.8, 0.4, I.line, r);
+      }
+      if (!stage) return;
+      const q = 12.5 * big;
+      shape(g, shake(ring(q, q * 0.86, 10, k, 0.06), 0.3, r), {
+        fill: I.root[0], shade: I.root[1], shadeAt: [-1, -3], line: 1.7,
+        inside: (c) => { for (const e of [-1, 0, 1]) brush(c, [[-q, e * q * 0.5], [0, e * q * 0.72], [q, e * q * 0.5]], 0.8, 0.3, SOFT, r); },
+      }, r);
+      if (stage < 3) return brush(g, [[-q * 0.55, 0], [0, 0.8], [q * 0.55, 0]], 1.5, 0.9, I.line, r);
+      shape(g, shake([[-q * 0.74, 0], [-q * 0.3, -q * 0.42], [q * 0.3, -q * 0.42], [q * 0.74, 0], [q * 0.3, q * 0.42], [-q * 0.3, q * 0.42]], 0.25, r), { fill: I.root[2], shade: '#7c3546', shadeAt: [0, -1.6], line: 1.4 }, r);
+      for (let i = -1; i <= 1; i++) { dot(g, i * 3.3, (i & 1) * 0.6, 1.5, I.line); dot(g, i * 3.3, (i & 1) * 0.6, 0.9, '#f6e9c4'); }
+    });
+  }
+  const deadBowl = () => sprite(100, 90, 4, (g) => { // on its back it would hold nothing, so it lies the right way up
+    const r = new Rng(23), k = new Rng(5);
+    for (const e of [-1, 1]) for (const x of [-18, 0, 18]) { brush(g, [[x, e * 20], [x * 1.25, e * 34]], 8, 5, I.line, r); brush(g, [[x, e * 20], [x * 1.22, e * 32]], 4.6, 2.4, I.brimmer[1], r); }
+    shape(g, ring(31, 27, 13, k, 0.05), { fill: '#85726f', shade: '#54474f', shadeAt: [-1, -5], line: 2.1 }, r);
+    shape(g, ring(21.5, 17.8, 12, k, 0.05), { fill: I.bowl, line: 2 }, r);
+    for (const p of [[[-19, -5], [-8, -2], [-3, 6], [8, 8]], [[-3, 6], [-6, 15], [-3, 25]]]) brush(g, p, 2.2, 0.8, I.line, r);
+  });
+  const damp = () => sprite(96, 96, 2, (g) => { const k = new Rng(44); g.fillStyle = 'rgba(8,7,13,.62)'; g.beginPath(); closed(g, ring(38, 33, 13, k, 0.12)); g.fill(); g.fillStyle = 'rgba(95,138,153,.62)'; g.beginPath(); closed(g, ring(25, 20, 11, k, 0.12)); g.fill(); g.strokeStyle = 'rgba(147,165,179,.75)'; g.lineWidth = 1.5; g.setLineDash([13, 6]); g.stroke(); });
+  const cloud = () => sprite(256, 256, 0.5, (g) => { const k = new Rng(6); for (let i = 0; i < 9; i++) { const x = k.range(-60, 60), y = k.range(-40, 40), R = k.range(45, 66), q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, 'rgba(6,6,16,.34)'); q.addColorStop(1, 'rgba(6,6,16,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); } });
+
   function skitterArt(mood) { // 0 sitting, 1 running
     return frames(3, 40, 26, 6, (g, r) => {
       brush(g, [[-6, 0], [-12, r.range(-2, 2)], [-17, r.range(-5, 5)]], 2.2, 0.5, I.line, r);
@@ -258,13 +323,15 @@
     stalker: { body: stalkerBody(B.stalker), heads: [0, 1, 2].map(stalkerHead) },
     last: { body: lastBody(B.last), heads: [0, 1, 2].map(lastHead) },
     skitter: [0, 1].map(skitterArt), folded: folded(),
-    dead: { grazer: dead('grazer'), stalker: dead('stalker') },
+    dead: { grazer: dead('grazer'), stalker: dead('stalker'), brimmer: deadBowl() },
+    brimmer: { body: brimmerBody(B.brimmer), heads: [0, 1, 2].map(brimmerHead), water: brimWater() },
+    roots: Array.from({ length: 4 }, (_, i) => [0, 1, 2, 3].map((s) => [wellroot(i + 1, s, 0), wellroot(i + 1, s, 1)])), damp: damp(), cloud: cloud(),
     plants: Array.from({ length: 8 }, (_, i) => [plant(i + 1, false, 0), plant(i + 1, false, 1)]),
     blooms: Array.from({ length: 8 }, (_, i) => [plant(i + 60, true, 0), plant(i + 60, true, 1)]),
     trees: Array.from({ length: 6 }, (_, i) => tree(i + 1)),
     marks: marks(), bow: bow(), mist: mist(),
-    glow: { grazer: glow(I.glow), mimic: glow(I.glow), last: glow(I.lastGlow), dead: glow(I.deadGlow), stalker: glow(I.stareGlow) },
-    prints: { grazer: print('rgba(176,226,214,.8)'), mimic: print('rgba(176,226,206,.8)'), last: print('rgba(244,206,140,.75)'), stalker: print('rgba(12,10,18,.8)') },
+    glow: { brimmer: glow([120, 178, 196]), root: glow([238, 170, 150]), grazer: glow(I.glow), mimic: glow(I.glow), last: glow(I.lastGlow), dead: glow(I.deadGlow), stalker: glow(I.stareGlow) },
+    prints: { brimmer: print('rgba(120,178,196,.6)'), grazer: print('rgba(176,226,214,.8)'), mimic: print('rgba(176,226,206,.8)'), last: print('rgba(244,206,140,.75)'), stalker: print('rgba(12,10,18,.8)') },
     page,
   });
 })();

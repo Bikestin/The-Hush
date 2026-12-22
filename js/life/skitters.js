@@ -47,7 +47,7 @@
     },
     skitterThink(s, t, r) {
       const b = this.burrows[s.home];
-      if (s.act === 'gone') { if (t > s.until && this.light > 0.06 && !this.menace(s, 1.2)) { s.act = 'sit'; s.until = t + 1.5; } return; }
+      if (s.act === 'gone') { if (t > s.until && this.sky.rain < 0.35 && this.light > 0.06 && !this.menace(s, 1.2)) { s.act = 'sit'; s.until = t + 1.5; } return; }
       const m = this.menace(s, 1);
       if (m) {
         s.why = 'fear'; s.act = 'dash'; s.plant = -1;
@@ -58,12 +58,16 @@
       }
       if (t < s.until || s.act === 'walk' || s.act === 'dash') return;
       if (s.act === 'nibble' && s.plant >= 0) { this.growth[s.plant] = Math.max(0.05, this.growth[s.plant] - c.biteDamage); s.hunger = Math.max(0, s.hunger - 0.3); s.plant = -1; }
-      if (this.light < 0.06 || (s.age > s.life)) { s.why = 'rest'; s.act = 'walk'; s.goal = b; s.hide = true; return; }
+      if (this.light < 0.06 || this.sky.rain > 0.45 || (s.age > s.life)) { s.why = 'rest'; s.act = 'walk'; s.goal = b; s.hide = true; return; }
       s.hide = false;
       if (s.hunger > 0.35) {
         let best = -1, bs = 1e9;
         this.world.eachPlantNear(s.x, s.y, 210, (k, p, d) => { if (this.growth[k] < 0.3 || Math.hypot(p.x - b[0], p.y - b[1]) > c.range) return; const q = d + r.next() * 110; if (q < bs) { bs = q; best = k; } });
         if (best >= 0) { const p = this.world.plants[best]; s.plant = best; s.goal = [p.x + r.range(-9, 9), p.y + r.range(-9, 9)]; s.act = 'walk'; s.why = 'hunger'; return; }
+      }
+      if (s.hunger > 0.3) { // it knows about the garden
+        const p = this.garden.find((q) => q.grow >= 1 && Math.hypot(q.x - b[0], q.y - b[1]) < c.range * 1.5);
+        if (p) { s.goal = [p.x + r.range(-14, 14), p.y + r.range(-14, 14)]; s.act = 'walk'; s.why = 'hunger'; return; }
       }
       // Short runs, long pauses, never far from the hole.
       const a = r.next() * TAU, d = r.range(30, 130), far = Math.hypot(s.x - b[0], s.y - b[1]) > c.range * 0.8;
