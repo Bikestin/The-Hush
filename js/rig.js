@@ -1,0 +1,118 @@
+// Turns a moving point into a walking body: planted feet, a bending spine, a head
+// that looks at things. Purely for show; the simulation never reads any of it.
+(() => {
+  const H = (globalThis.HUSH ||= {});
+  const { TAU, clamp, lerp, angDiff, ease } = H.util;
+  const C = H.config;
+
+  // act -> [how folded down, head height, head reach]
+  const POSE = {
+    walk: [0, 1.1, 1], stand: [0, 1.02, 0.95], eat: [0.1, 0.05, 1.08], sniff: [0.08, 0.1, 1.05], drink: [0.16, 0.0, 1.12],
+    sleep: [0.84, 0.16, 0.62], settle: [0.05, 0.75, 0.95], mourn: [0.05, 0.42, 1.05], look: [0, 1.5, 0.72], still: [0, 1.42, 0.75],
+    fold: [0.96, 0.03, 0.3], raise: [0, 1.6, 0.6], call: [-0.04, 1.75, 0.5], listen: [0, 1.4, 0.72], graze: [0.12, 0.12, 1.05], done: [0, 1.0, 0.95],
+  };
+
+  class Rig {
+    constructor(c) {
+      this.id = c.id; this.kind = c.kind;
+      this.spec = C.bodies3d[c.kind];
+      const s = this.spec;
+      this.legs = [];
+      for (let i = 0; i < s.legPairs; i++) for (const side of [-1, 1]) {
+        const k = s.legPairs === 1 ? 0 : i / (s.legPairs - 1);
+        this.legs.push({ hx: lerp(0.4, -0.4, k) * s.len, hy: side * s.width * 0.36, rx: lerp(0.62, -0.62, k) * s.len, ry: side * s.spread, group: (i + (side > 0 ? 1 : 0)) % 2 });
+      }
+      if (s.extraLeg) this.legs.push({ hx: -0.1 * s.len, hy: s.width * 0.3, rx: -0.24 * s.len, ry: s.spread * 1.12, group: 0 });
+      this.crouch = c.act === 'fold' ? 0.96 : c.act === 'sleep' ? 0.84 : 0;
+      this.headH = 1; this.reach = 1; this.yaw = 0; this.bob = 0;
+      this.breath = (c.id * 0.37) % 1;
+      this.fresh = true;
+      this.vx = this.vy = 0;
+    }
+
+    // onStep(x, y, size, leg) is called when a foot lands.
+    update(c, x, y, a, dt, time, onStep) {
+      const s = this.spec, size = c.size, ca = Math.cos(a), sa = Math.sin(a);
+      const pose = POSE[c.act] || POSE.stand;
+      const jump = this.fresh || Math.hypot(x - this.x, y - this.y) > s.len * 2.5;
+      if (dt > 0 && !jump) {
+        const k = ease(7, dt);
+        this.vx += ((x - this.x) / dt - this.vx) * k; this.vy += ((y - this.y) / dt - this.vy) * k;
+      } else if (jump) this.vx = this.vy = 0;
+      this.x = x; this.y = y; this.a = a; this.size = size;
+
+      const heavy = this.kind === 'last' ? 0.55 : 1;
+      this.crouch += (pose[0] - this.crouch) * ease(0.9 * heavy, dt);
+      this.headH += (pose[1] - this.headH) * ease(1.7 * heavy, dt);
+      this.reach += (pose[2] - this.reach) * ease(1.7 * heavy, dt);
+      // A slow look around, never quite still.
+      const wander = c.act === 'look' || c.act === 'eat' || c.act === 'drink' ? 0 : Math.sin(time * 0.23 + this.id * 2.1) * Math.sin(time * 0.11 + this.id) * (c.act === 'walk' ? 0.35 : 0.7);
+      this.yaw += (wander + clamp(angDiff(a, this.lastA ?? a) / Math.max(dt, 0.01), -0.8, 0.8) * 0.6 - this.yaw) * ease(1.3 * heavy, dt);
+      this.lastA = a;
+
+      // Feet
+      const speed = Math.hypot(this.vx, this.vy), stepTime = s.stepTime * clamp(1.25 - speed / 90, 0.7, 1.2) * Math.sqrt(size);
+      const spreadOut = 1 + this.crouch * 0.12;
+      const lead = stepTime * 0.75;
+      let busy = [0, 0];
+      for (const l of this.legs) if (l.t < 1) busy[l.group]++;
+      let worst = null, wd = 0;
+      for (const l of this.legs) {
+        const rx = l.rx * size * spreadOut, ry = l.ry * size * spreadOut;
+        l.ix = x + ca * rx - sa * ry; l.iy = y + sa * rx + ca * ry;
+        if (jump) { l.x = l.ix; l.y = l.iy; l.t = 1; l.z = 0; continue; }
+        if (l.t < 1) {
+          l.t = Math.min(1, l.t + dt / stepTime);
+          const e = l.t * l.t * (3 - 2 * l.t), tx = l.ix + this.vx * lead * 0.6, ty = l.iy + this.vy * lead * 0.6;
+          l.x = lerp(l.sx, tx, e); l.y = lerp(l.sy, ty, e);
+          l.z = Math.sin(Math.PI * l.t) * s.lift * size;
+          if (l.t >= 1) { l.z = 0; onStep && onStep(l.x, l.y, size, this); }
+        } else {
+          const d = Math.hypot(l.ix + this.vx * lead * 0.3 - l.x, l.iy + this.vy * lead * 0.3 - l.y);
+          const need = s.stride * size * (speed > 3 ? 0.5 : 0.36);
+          if (d > need && !busy[1 - l.group] && d > wd) { wd = d; worst = l; }
+          // A leg dragged too far steps whether or not it is its turn.
+          else if (d > s.stride * size * 1.5) { l.t = 0; l.sx = l.x; l.sy = l.y; }
+        }
+      }
+      if (worst) { worst.t = 0; worst.sx = worst.x; worst.sy = worst.y; }
+
+      // The body rides on its feet.
+      let mx = 0, my = 0, lift = 0;
+      for (const l of this.legs) { mx += l.x - l.ix; my += l.y - l.iy; lift += l.z; }
+      const n = this.legs.length;
+      this.breath += dt / (this.kind === 'last' ? 9 : 5.2);
+      const br = Math.sin(this.breath * TAU);
+      const bx = x + (mx / n) * 0.35, by = y + (my / n) * 0.35;
+      const height = s.height * size * (1 - this.crouch * 0.9) + (lift / n) * 0.3 + br * 0.012 * s.height * size;
+      this.h = height;
+
+      // Three joints; the rear ones trail, which bends the back in a turn.
+      const half = s.len * size * 0.5;
+      const front = { x: bx + ca * half, y: by + sa * half };
+      if (jump || !this.rear) this.rear = { x: bx - ca * half, y: by - sa * half };
+      const ra = Math.atan2(by - this.rear.y, bx - this.rear.x), da = clamp(angDiff(a, ra), -0.7, 0.7) * (1 - ease(2.4, dt));
+      this.rear = { x: bx - Math.cos(a - da) * half, y: by - Math.sin(a - da) * half };
+      this.front = front; this.mid = { x: bx, y: by };
+
+      const ha = a + this.yaw, nk = s.neck * size * this.reach;
+      const hx = front.x + Math.cos(ha) * nk, hy = front.y + Math.sin(ha) * nk, hz = Math.max(s.head * 0.5 * size, s.height * size * this.headH * (1 - this.crouch * 0.6));
+      if (!this.head || jump) this.head = { x: hx, y: hy, z: hz };
+      const k = ease(5 * heavy, dt);
+      this.head.x += (hx - this.head.x) * k; this.head.y += (hy - this.head.y) * k; this.head.z += (hz - this.head.z) * k;
+
+      // Thin things that hang behind.
+      this.tails ||= Array.from({ length: s.tails }, () => null);
+      for (let i = 0; i < s.tails; i++) {
+        const off = (i - (s.tails - 1) / 2) * 0.32, sway = Math.sin(time * 0.7 + i * 2 + this.id) * 0.16;
+        const ta = a + Math.PI + off + sway, L = s.tail * size;
+        const tx = this.rear.x + Math.cos(ta) * L, ty = this.rear.y + Math.sin(ta) * L;
+        const t = this.tails[i] && !jump ? this.tails[i] : (this.tails[i] = { x: tx, y: ty });
+        const q = ease(1.5, dt); t.x += (tx - t.x) * q; t.y += (ty - t.y) * q;
+      }
+      this.fresh = false;
+    }
+  }
+
+  H.Rig = Rig;
+})();

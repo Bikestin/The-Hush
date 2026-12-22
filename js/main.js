@@ -1,0 +1,116 @@
+// Joins the parts: time, input and saving.
+(() => {
+  const H = (globalThis.HUSH ||= {});
+  const { clamp } = H.util;
+  const C = H.config, T = C.time;
+  const KEY = 'hush.world.v1';
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
+    set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* the world simply will not be remembered */ } },
+  };
+
+  // ?new starts another world, ?seed=123 a particular one. Otherwise the last one goes on.
+  const query = new URLSearchParams(location.search), kept = store.get();
+  const wanted = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
+  let sim = null, owed = 0;
+  if (!query.has('new') && kept && kept.world) {
+    sim = H.Sim.load(kept.world);
+    if (sim && wanted !== null && sim.world.seed !== wanted) sim = null;
+    if (sim) owed = clamp((Date.now() - kept.at) / 1000, 0, T.catchUpLimit);
+  }
+  sim ||= new H.Sim(wanted ?? (Math.random() * 2 ** 32) >>> 0);
+  if (query.has('new')) try { history.replaceState(null, '', location.pathname); } catch { /* not allowed here */ }
+
+  const view = document.getElementById('view'), ear = document.getElementById('ear');
+  const cam = new H.Camera(sim), pen = new H.Renderer(view, sim, cam), sound = new H.Sound();
+  Object.assign(H, { sim, cam, pen, sound });
+
+  const resize = () => {
+    const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio || 1, C.look.maxPixelRatio);
+    pen.resize(w, h, r); cam.resize(w, h);
+  };
+  addEventListener('resize', resize); resize();
+
+  // ---- keeping the world -----------------------------------------------------------
+  let away = 0, saved = 0;
+  // While catching up, the clock is written as if the missing time were still owed.
+  const save = () => { store.set({ at: Date.now() - owed * 1000, world: sim.save() }); saved = 0; };
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => {
+    sound.sleep(document.hidden);
+    if (document.hidden) { save(); away = Date.now(); }
+    else if (away) { owed = clamp(owed + (Date.now() - away) / 1000, 0, T.catchUpLimit); away = 0; then = performance.now(); }
+  });
+
+  // ---- the loop ----------------------------------------------------------------------
+  let then = performance.now(), bank = 0, dark = 1, wasBehind = false;
+  const foot = (x, y, size, kind) => sound.foot(x, y, size, kind, cam);
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = (now - then) / 1000; then = now;
+    if (dt > 2) { owed = clamp(owed + dt, 0, T.catchUpLimit); dt = 0; }
+    dt = Math.min(dt, 0.1);
+
+    if (owed > 4) { // time passed without us: live through it behind closed eyes
+      wasBehind = true; dark = Math.min(1, dark + dt * 2.5);
+      if (dark >= 1) {
+        sim.quiet = true;
+        const stop = performance.now() + T.catchUpBudgetMs;
+        while (owed > 0 && performance.now() < stop) for (let i = 0; i < 20 && owed > 0; i++) { sim.step(); owed -= T.step; }
+        sim.quiet = false;
+      }
+      if (owed <= 4) { owed = 0; pen.reset(); }
+    } else {
+      if (wasBehind) { wasBehind = false; owed = 0; pen.reset(); }
+      dark = Math.max(0, dark - dt / C.look.fadeIn);
+      bank += dt;
+      for (let n = 0; bank >= T.step && n < T.maxStepsPerFrame; n++) { sim.step(); bank -= T.step; }
+    }
+    for (const e of sim.events) { cam.notice(e); sound.event(e, cam); }
+    sim.events.length = 0;
+
+    const alpha = clamp(bank / T.step, 0, 1);
+    cam.update(dt, alpha);
+    pen.updateRigs(alpha, dt, foot);
+    pen.draw(dt, alpha, dark * dark * (3 - 2 * dark));
+    sound.update(dt, sim);
+    if ((saved += dt) > T.saveEvery) save();
+  }
+  requestAnimationFrame(frame);
+
+  // ---- hands ----------------------------------------------------------------------------
+  const down = new Map();
+  let travelled = 0, spread = 0, lastMove = 0, heard = false, hideAt = 0;
+  const wake = () => { document.body.classList.remove('idle'); clearTimeout(hideAt); hideAt = setTimeout(() => document.body.classList.add('idle'), 3000); };
+  const hear = (on) => { sound.toggle(on); ear.setAttribute('aria-pressed', sound.on); heard = true; };
+  ear.addEventListener('click', () => hear());
+  view.addEventListener('pointerdown', (e) => {
+    view.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); wake();
+    if (down.size === 1) travelled = 0; else travelled = 99;
+    spread = 0; lastMove = e.timeStamp;
+  });
+  view.addEventListener('pointermove', (e) => {
+    wake();
+    const p = down.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
+    travelled += Math.abs(dx) + Math.abs(dy);
+    if (travelled < 7) return;
+    cam.drag(dx / down.size, dy / down.size, (e.timeStamp - lastMove) / 1000); lastMove = e.timeStamp;
+    if (down.size === 2) {
+      const [a, b] = [...down.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (spread) cam.pinch(d / spread, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      spread = d;
+    }
+  });
+  const up = (e) => {
+    if (!down.delete(e.pointerId)) return;
+    spread = 0;
+    if (!heard) hear(true); // browsers only allow sound after a touch
+    if (down.size) return;
+    if (e.type === 'pointerup' && travelled < 7) cam.click(e.clientX, e.clientY);
+    cam.release(e.timeStamp - lastMove > 90);
+  };
+  view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+  view.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoomBy(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160) * 0.0022), e.clientX, e.clientY); }, { passive: false });
+  view.addEventListener('contextmenu', (e) => e.preventDefault());
+})();

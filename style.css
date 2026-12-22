@@ -1,0 +1,13 @@
+html, body { margin: 0; height: 100%; background: #05070b; overflow: hidden; overscroll-behavior: none; }
+#view { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: grab; }
+#view:active { cursor: grabbing; }
+.idle #view { cursor: none; }
+
+/* The only control: a ring that breathes while there is no sound. */
+#ear { position: fixed; right: 12px; bottom: 12px; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; transition: opacity 1.5s; }
+#ear::before { content: ""; position: absolute; inset: 14px; border: 1.5px solid #b0e2de; border-radius: 50%; opacity: .5; animation: breathe 5s ease-in-out infinite; }
+#ear[aria-pressed="true"]::before { background: #b0e2de; opacity: .35; animation: none; }
+.idle #ear[aria-pressed="true"] { opacity: 0; }
+#ear:focus-visible { outline: 1.5px solid #b0e2de; border-radius: 50%; opacity: 1; }
+@keyframes breathe { 50% { transform: scale(1.35); opacity: .16; } }
+@media (prefers-reduced-motion: reduce) { #ear::before { animation: none; } }
